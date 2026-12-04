@@ -58,7 +58,7 @@ button {
     animation: dpb-settle 240ms var(--ease-out);
   }
   &::backdrop {
-    background: rgb(20 26 16 / 0.48);
+    background: var(--color-backdrop);
   }
 }
 

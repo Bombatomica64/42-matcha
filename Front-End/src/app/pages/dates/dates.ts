@@ -12,7 +12,7 @@ import {
 	DatesApi,
 } from "../../services/dates-api";
 import { buildIcs, downloadIcs } from "../../utils/ics";
-import { relativeDateHint } from "../chat/icebreakers";
+import { relativeDateHint } from "../../utils/relative-date";
 
 const DATE_DURATION_MINUTES = 120;
 

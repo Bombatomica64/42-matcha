@@ -56,6 +56,7 @@
 	--color-focus: #2f5ea8;
 	--shadow-sm: none;
 	--shadow-md: 0 12px 32px rgb(31 38 25 / 0.18);
+	--color-backdrop: rgb(20 26 16 / 0.48);
 
 	/* Motion: arrivals decelerate; the brush starts slow, sweeps, and lifts off. */
 	--ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -84,6 +85,7 @@
 	--color-online: #9bd14f;
 	--color-focus: #8fb4f0;
 	--shadow-md: 0 12px 32px rgb(0 0 0 / 0.5);
+	--color-backdrop: rgb(0 0 0 / 0.6);
 }
 
 @media (prefers-color-scheme: dark) {

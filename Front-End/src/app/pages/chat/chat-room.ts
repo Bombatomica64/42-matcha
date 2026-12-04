@@ -26,7 +26,12 @@ import { Api, apiErrorMessage } from "../../services/api";
 import { type ChatSocketError, ChatService, MESSAGE_MAX } from "../../services/chat";
 import { NotificationService } from "../../services/notification";
 import { TokenStore } from "../../services/token-store";
-import { dayDividerLabel, dayKey, isGroupedWith, pickIcebreakers } from "./icebreakers";
+import { dayDividerLabel, dayKey, msUntilNextMidnight } from "../../utils/relative-date";
+import { isGroupedWith, pickIcebreakers } from "./icebreakers";
+
+function prefersReducedMotion(): boolean {
+	return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
 
 @Component({
 	selector: "app-chat-room",
@@ -62,7 +67,7 @@ import { dayDividerLabel, dayKey, isGroupedWith, pickIcebreakers } from "./icebr
 			}
 			@for (item of decoratedMessages(); track item.message.id) {
 				@if (item.dayLabel; as day) {
-					<p class="day-divider" role="separator"><span>{{ day }}</span></p>
+					<p class="day-divider"><span>{{ day }}</span></p>
 				}
 				<app-chat-message
 					[message]="item.message"
@@ -353,18 +358,22 @@ export class ChatRoom implements OnDestroy {
 	protected readonly error = signal<string | null>(null);
 	protected readonly sending = signal(false);
 	private readonly starterOffset = signal(0);
+	/** Current local date; advanced at each midnight so "Today"/"Yesterday" labels stay correct. */
+	private readonly today = signal(new Date());
+	private midnightTimer: ReturnType<typeof setTimeout> | undefined;
 	private page = 1;
 
 	protected readonly starters = computed(() => pickIcebreakers(this.starterOffset(), 3));
 	protected readonly decoratedMessages = computed(() => {
 		const list = this.messages();
+		const now = this.today();
 		return list.map((message, i) => {
 			const prev = list[i - 1];
 			const next = list[i + 1];
 			const showDay = !prev || dayKey(prev.created_at) !== dayKey(message.created_at);
 			return {
 				message,
-				dayLabel: showDay ? dayDividerLabel(message.created_at) : null,
+				dayLabel: showDay ? dayDividerLabel(message.created_at, now) : null,
 				groupedPrev: isGroupedWith(prev, message),
 				groupedNext: next ? isGroupedWith(message, next) : false,
 			};
@@ -390,7 +399,8 @@ export class ChatRoom implements OnDestroy {
 		{
 			submission: {
 				action: async (f) => {
-					this.sending.set(true);
+					// With reduced motion there is no animation, so animationend would never clear it.
+					if (!prefersReducedMotion()) this.sending.set(true);
 					this.chat.send(this.id(), f.content().value().trim());
 					f().reset({ content: "" });
 					return undefined;
@@ -429,9 +439,18 @@ export class ChatRoom implements OnDestroy {
 			const other = this.other();
 			untracked(() => this.notifications.setActiveChat(other?.id ?? null));
 		});
+		afterNextRender(() => this.scheduleMidnight());
+	}
+
+	private scheduleMidnight(): void {
+		this.midnightTimer = setTimeout(() => {
+			this.today.set(new Date());
+			this.scheduleMidnight();
+		}, msUntilNextMidnight() + 1000);
 	}
 
 	ngOnDestroy(): void {
+		clearTimeout(this.midnightTimer);
 		const socket = this.chat.socket();
 		socket?.off("newMessage", this.onMessage);
 		socket?.off("error", this.onError);

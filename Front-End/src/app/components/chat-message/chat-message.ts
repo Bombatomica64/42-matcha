@@ -32,7 +32,8 @@ import { Api } from "../../services/api";
 				<p>{{ message().content }}</p>
 			}
 			<time [attr.datetime]="message().created_at" [attr.title]="message().created_at | date: 'medium'">
-				{{ message().created_at | date: "HH:mm" }}
+				<span aria-hidden="true">{{ message().created_at | date: "HH:mm" }}</span>
+				<span class="visually-hidden">{{ message().created_at | date: "fullDate" }}, {{ message().created_at | date: "shortTime" }}</span>
 			</time>
 		</div>
 	`,
