@@ -62,9 +62,9 @@ declare module "express-serve-static-core" {
 	}
 }
 
-// Set the application to trust the reverse proxy
-// Trust only the first hop (Traefik) - more secure than "true"
-app.set("trust proxy", 1);
+// Requests arrive through private-network proxies (cloudflared, then Traefik). Trusting private
+// addresses only, req.ip is the first public address in X-Forwarded-For: the visitor's.
+app.set("trust proxy", "loopback, uniquelocal");
 
 // Middlewares
 app.use(express.json());
@@ -108,7 +108,7 @@ app.use(passport.initialize());
 // Rate limiters
 const globalLimiter = rateLimit({
 	windowMs: 15 * 60 * 1000, // 15 minutes
-	limit: env.RATE_LIMIT_MAX, // max requests per IP per window (default 300)
+	limit: env.RATE_LIMIT_MAX, // max requests per IP per window (default 6000)
 	standardHeaders: true, // add RateLimit headers
 	legacyHeaders: false,
 	validate: true,
@@ -122,7 +122,7 @@ const globalLimiter = rateLimit({
 
 const authLimiter = rateLimit({
 	windowMs: 15 * 60 * 1000,
-	limit: env.AUTH_RATE_LIMIT_MAX, // stricter limit for auth endpoints (default 20)
+	limit: env.AUTH_RATE_LIMIT_MAX, // stricter limit for auth endpoints (default 600)
 	standardHeaders: true,
 	legacyHeaders: false,
 	validate: true,

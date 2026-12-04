@@ -5,11 +5,17 @@ api:
 entryPoints:
   web:
     address: ":80"
+    # Keep X-Forwarded-For from cloudflared (a container on the Docker network), so the API sees
+    # the visitor's IP; without it every request comes from cloudflared and shares one rate limit.
+    forwardedHeaders:
+      trustedIPs: ["172.16.0.0/12"]
     http3:
       advertisedPort: 443
   # Enable websecure for internal HTTP/3 support  
   websecure:
     address: ":443"
+    forwardedHeaders:
+      trustedIPs: ["172.16.0.0/12"]
     http3: {}
     http:
       tls:

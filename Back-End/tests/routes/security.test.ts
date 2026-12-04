@@ -265,3 +265,14 @@ describe("Security hardening", () => {
 		});
 	});
 });
+
+describe("Client IP behind the proxies", () => {
+	it("trusts private-network hops only, so req.ip is the visitor's public address", async () => {
+		const { app } = await import("../../src/server");
+		const trust = app.get("trust proxy fn") as (address: string, hop: number) => boolean;
+		// cloudflared and Traefik live on the Docker network; the visitor does not.
+		expect(trust("127.0.0.1", 0)).toBe(true);
+		expect(trust("172.18.0.5", 1)).toBe(true);
+		expect(trust("203.0.113.7", 2)).toBe(false);
+	});
+});
