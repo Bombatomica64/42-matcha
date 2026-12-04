@@ -16,6 +16,7 @@ import {
 import { form, FormField, FormRoot, maxLength, required, submit, validate } from "@angular/forms/signals";
 import { RouterLink } from "@angular/router";
 import type { ChatMessage as Message } from "../../../types/matcha";
+import { CallButtons } from "../../components/call-buttons/call-buttons";
 import { ChatMessage } from "../../components/chat-message/chat-message";
 import { DateProposalButton } from "../../components/date-proposal-button/date-proposal-button";
 import { FieldErrors } from "../../components/forms/field-errors";
@@ -27,7 +28,7 @@ import { TokenStore } from "../../services/token-store";
 
 @Component({
 	selector: "app-chat-room",
-	imports: [ChatMessage, DateProposalButton, FormField, FormRoot, FieldErrors, Icon, RouterLink],
+	imports: [CallButtons, ChatMessage, DateProposalButton, FormField, FormRoot, FieldErrors, Icon, RouterLink],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	template: `
 		<header class="room-header">
@@ -44,6 +45,7 @@ import { TokenStore } from "../../services/token-store";
 						<span class="muted status">{{ other.online_status ? "Online" : "Offline" }}</span>
 					</span>
 				</a>
+				<app-call-buttons [peerId]="other.id" [peerName]="other.first_name" />
 				<app-date-proposal-button [chatRoomId]="id()" />
 			}
 		</header>
@@ -96,7 +98,7 @@ import { TokenStore } from "../../services/token-store";
 			padding: var(--space-2) var(--space-3);
 			border-block-end: 1px solid var(--color-border);
 		}
-		.room-header app-date-proposal-button {
+		.room-header app-call-buttons {
 			margin-inline-start: auto;
 		}
 		.who {

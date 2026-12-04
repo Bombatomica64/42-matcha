@@ -1,6 +1,7 @@
 import { isPlatformBrowser } from "@angular/common";
 import { ChangeDetectionStrategy, Component, effect, inject, PLATFORM_ID } from "@angular/core";
 import { RouterOutlet } from "@angular/router";
+import { CallOverlay } from "./components/call-overlay/call-overlay";
 import { SiteFooter } from "./components/shell/site-footer";
 import { SiteHeader } from "./components/shell/site-header";
 import { Toasts } from "./components/shell/toasts";
@@ -10,7 +11,7 @@ import { TokenStore } from "./services/token-store";
 
 @Component({
 	selector: "app-root",
-	imports: [RouterOutlet, SiteHeader, SiteFooter, Toasts],
+	imports: [RouterOutlet, SiteHeader, SiteFooter, Toasts, CallOverlay],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	template: `
 		<a class="skip-link" href="#main">Skip to content</a>
@@ -21,6 +22,9 @@ import { TokenStore } from "./services/token-store";
 		</main>
 		<app-site-footer />
 		<app-toasts />
+		@if (tokens.isLoggedIn()) {
+			<app-call-overlay />
+		}
 	`,
 	styles: `
 		:host {

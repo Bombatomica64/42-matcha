@@ -2,12 +2,14 @@ import process from "node:process";
 import { setTimeout } from "node:timers";
 import { env } from "@config/env";
 import { logger, server } from "./server";
+import { registerCallNamespace } from "./sockets/call.socket";
 import { registerConnectionHandlers } from "./sockets/connection.socket";
 import { initSocket } from "./sockets/init.socket";
 
 // Initialize Socket.IO with the HTTP server
-initSocket(server);
+const io = initSocket(server);
 registerConnectionHandlers();
+registerCallNamespace(io);
 
 // Start background workers (BullMQ) after sockets are initialized
 await import("./queues/notification.queue");
