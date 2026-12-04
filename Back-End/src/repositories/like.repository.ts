@@ -26,8 +26,8 @@ export class LikeRepository extends BaseRepository<UserLike> {
 		super(pool, {
 			tableName: "user_likes",
 			primaryKey: "id",
+			columns: ["liker_id", "liked_id", "is_like", "created_at"],
 			autoManagedColumns: ["id", "created_at"],
-			defaultTextFields: [],
 			defaultOrderBy: "created_at",
 			defaultOrderDirection: "DESC",
 		});

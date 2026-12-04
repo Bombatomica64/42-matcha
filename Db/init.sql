@@ -48,7 +48,7 @@ CREATE TABLE IF NOT EXISTS user_photos (
         original_filename VARCHAR(255), -- User's original filename
         file_path VARCHAR(500) NOT NULL, -- e.g., "uploads/users/{id}/photo_1.jpg"
         file_size INTEGER,
-        mime_type VARCHAR(50) NOT NULL CHECK (mime_type IN ('image/jpeg', 'image/png', 'image/gif')),
+        mime_type VARCHAR(50) NOT NULL CHECK (mime_type IN ('image/jpeg', 'image/png', 'image/gif', 'image/webp')), -- keep in sync with utils/image-type.ts
         is_primary BOOLEAN DEFAULT FALSE,
         display_order INTEGER DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP

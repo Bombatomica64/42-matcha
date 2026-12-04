@@ -10,6 +10,8 @@ export class HashtagRepository extends BaseRepository<Hashtag> {
 		super(pool, {
 			tableName: "hashtags",
 			primaryKey: "id",
+			columns: ["name", "created_at"],
+			sortableColumns: ["id", "name", "created_at"],
 			autoManagedColumns: ["id"],
 			defaultTextFields: ["name"],
 			defaultOrderBy: "name",
@@ -21,7 +23,14 @@ export class HashtagRepository extends BaseRepository<Hashtag> {
 	 * Find hashtags by user ID.
 	 */
 	async hashtagFindByUserId(userId: string): Promise<Hashtag[]> {
-		return this.findByUserId(userId, "user_hashtags", "hashtag_id");
+		const result = await this.pool.query<Hashtag>(
+			`SELECT h.* FROM hashtags h
+			 JOIN user_hashtags uh ON uh.hashtag_id = h.id
+			 WHERE uh.user_id = $1
+			 ORDER BY h.name`,
+			[userId],
+		);
+		return result.rows;
 	}
 
 	/**
@@ -48,7 +57,11 @@ export class HashtagRepository extends BaseRepository<Hashtag> {
 		}
 
 		// Create the relationship
-		await this.addUserRelationship(userId, hashtagId, "user_hashtags", "hashtag_id");
+		await this.pool.query(
+			`INSERT INTO user_hashtags (user_id, hashtag_id) VALUES ($1, $2)
+			 ON CONFLICT (user_id, hashtag_id) DO NOTHING`,
+			[userId, hashtagId],
+		);
 
 		// Return the hashtag data
 		return hashtag;
@@ -58,6 +71,10 @@ export class HashtagRepository extends BaseRepository<Hashtag> {
 	 * Remove a hashtag from a user's profile.
 	 */
 	async hashtagRemoveFromUser(userId: string, hashtagId: number): Promise<boolean> {
-		return this.removeUserRelationship(userId, hashtagId, "user_hashtags", "hashtag_id");
+		const result = await this.pool.query(
+			"DELETE FROM user_hashtags WHERE user_id = $1 AND hashtag_id = $2",
+			[userId, hashtagId],
+		);
+		return (result.rowCount ?? 0) > 0;
 	}
 }

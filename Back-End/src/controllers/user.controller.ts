@@ -1,6 +1,8 @@
 import type { components } from "@generated/typescript/api";
-import { apiUserToDbUser, dbUserToApiUser } from "@mappers/user.mapper";
+import { apiUserToDbUser, toPublicUser, toSelfUser } from "@mappers/user.mapper";
 import type { UserService } from "@services/user.services";
+import { parseUuidParam } from "@utils/http";
+import { NotificationEmitter } from "@utils/notification-emitter";
 import { extractPaginationQuery } from "@utils/pagination";
 import { validatePatchRequest, validatePutRequest } from "@utils/user-validation";
 // import { logWithCaller } from "@utils/logger.helper";
@@ -9,7 +11,6 @@ import { logger } from "../server";
 
 type ErrorResponse = components["schemas"]["ErrorResponse"];
 type SuccessResponse = components["schemas"]["SuccessResponse"];
-type User = components["schemas"]["User"];
 type SuccessfulLikeResponse = components["schemas"]["SuccessfulLikeResponse"];
 export class UserController {
 	private userService: UserService;
@@ -41,9 +42,7 @@ export class UserController {
 				};
 				return res.status(404).json(errorResponse);
 			}
-			const apiUser = dbUserToApiUser(user);
-			// Return User object wrapped in user property to match test expectations
-			return res.json({ user: apiUser });
+			return res.json({ user: toSelfUser(user) });
 		} catch (error) {
 			logger.error(`Failed to get self user: ${userId}, error: ${error}`);
 			const errorResponse: ErrorResponse = {
@@ -59,11 +58,14 @@ export class UserController {
 	 * Get user by ID
 	 */
 	public async getUserById(req: Request, res: Response): Promise<void> {
-		const { id } = req.params;
+		const id = parseUuidParam(req.params.id, "User");
 		const selfUserId = res.locals?.user?.id;
 
 		try {
-			const user = await this.userService.getUserById(id, selfUserId);
+			const user = await this.userService.getUserById(id);
+			if (user && selfUserId && selfUserId !== id) {
+				await NotificationEmitter.profileView(id, selfUserId);
+			}
 
 			if (!user) {
 				const errorResponse: ErrorResponse = {
@@ -74,9 +76,7 @@ export class UserController {
 				res.status(404).json(errorResponse);
 				return;
 			}
-			const apiUser = dbUserToApiUser(user);
-			// Return User object wrapped in user property to match test expectations
-			res.json({ user: apiUser });
+			res.json({ user: toPublicUser(user) });
 		} catch (error) {
 			logger.error(`Failed to get user by ID: ${id}, error: ${error}`);
 			const errorResponse: ErrorResponse = {
@@ -93,7 +93,6 @@ export class UserController {
 	 */
 	public async patchProfile(req: Request, res: Response): Promise<void> {
 		const userId = res.locals?.user?.id;
-		logger.info(`Patching profile for user ID: ${userId} with data: ${JSON.stringify(req.body)}`);
 		if (!userId) {
 			const errorResponse: ErrorResponse = {
 				error: "Unauthorized",
@@ -112,27 +111,13 @@ export class UserController {
 				error: "Validation Error",
 				message: "Invalid data provided for profile update",
 				code: "VALIDATION_ERROR",
-				details: validation.errors as unknown as { [key: string]: unknown },
-			};
-			res.status(400).json(errorResponse);
-			return;
-		}
-
-		// Check if there's anything to update
-		if (Object.keys(validation.cleanedData).length === 0) {
-			const errorResponse: ErrorResponse = {
-				error: "Bad Request",
-				message: "No valid fields to update provided",
-				code: "NO_UPDATE_DATA",
+				details: { errors: validation.errors },
 			};
 			res.status(400).json(errorResponse);
 			return;
 		}
 
 		try {
-			logger.error(
-				`Patching user profile: ${userId} with data: ${JSON.stringify(validation.cleanedData)}`,
-			);
 			const updatedUser = await this.userService.updateUser(
 				userId,
 				apiUserToDbUser(validation.cleanedData),
@@ -149,7 +134,7 @@ export class UserController {
 			}
 
 			// Return User object wrapped in user property to match test expectations
-			res.json({ user: updatedUser as unknown as User });
+			res.json({ user: toSelfUser(updatedUser) });
 		} catch (error) {
 			logger.error(`Failed to patch user profile: ${userId}, error: ${error}`);
 			const errorResponse: ErrorResponse = {
@@ -185,7 +170,7 @@ export class UserController {
 				error: "Validation Error",
 				message: "Invalid data provided for profile replacement",
 				code: "VALIDATION_ERROR",
-				details: validation.errors as unknown as { [key: string]: unknown },
+				details: { errors: validation.errors },
 			};
 			res.status(400).json(errorResponse);
 			return;
@@ -208,7 +193,7 @@ export class UserController {
 			}
 
 			// Return User object wrapped in user property to match test expectations
-			res.json({ user: updatedUser as unknown as User });
+			res.json({ user: toSelfUser(updatedUser) });
 		} catch (error) {
 			logger.error(`Failed to put user profile: ${userId}, error: ${error}`);
 			const errorResponse: ErrorResponse = {
@@ -261,7 +246,8 @@ export class UserController {
 
 		try {
 			// Quick validation: invalid UUID should be treated as not found
-			const uuidRegex = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
+			const uuidRegex =
+				/^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
 			if (!uuidRegex.test(targetUserId)) {
 				const errorResponse: ErrorResponse = {
 					error: "Not Found",
@@ -791,9 +777,9 @@ export class UserController {
 			// Parse interests if provided
 			const interestsList = interests
 				? interests
-					.split(",")
-					.map((s) => s.trim())
-					.filter(Boolean)
+						.split(",")
+						.map((s) => s.trim())
+						.filter(Boolean)
 				: undefined;
 
 			// Build search criteria
@@ -811,8 +797,7 @@ export class UserController {
 			// Call the repository search method
 			const result = await this.userService.searchUsers(currentUserId, searchCriteria);
 
-			// Return standardized paginated response
-			res.status(200).json(result);
+			res.status(200).json({ ...result, data: result.data.map(toPublicUser) });
 		} catch (error) {
 			logger.error(`Failed to search users for: ${currentUserId}, error: ${error}`);
 			const errorResponse: ErrorResponse = {
@@ -924,22 +909,7 @@ export class UserController {
 				limit: pagination.limit,
 			});
 
-			// If no users found and this is the first page, return 204
-			if (result.data.length === 0 && pagination.page === 1) {
-				const noUsersResponse = {
-					message: "No more potential matches available",
-					suggestions: [
-						"Try expanding your distance preferences",
-						"Consider adjusting your age range",
-						"Add more interests to your profile",
-					],
-				};
-				res.status(204).json(noUsersResponse);
-				return;
-			}
-
-			// Return the standardized paginated response
-			res.status(200).json(result);
+			res.status(200).json({ ...result, data: result.data.map(toPublicUser) });
 		} catch (error) {
 			logger.error(`Failed to get discoverable users for: ${currentUserId}, error: ${error}`);
 			const errorResponse: ErrorResponse = {

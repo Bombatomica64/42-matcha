@@ -1,193 +1,134 @@
-import { promises as fs } from "node:fs";
-import path from "node:path";
-import process from "node:process";
-import type { components } from "@generated/typescript/api";
-import type { UpdatePhotoData } from "@models/photo.entity";
+import type { Photo, PhotoMimeType } from "@models/photo.entity";
 import { BaseRepository } from "@orm/base-repository";
-import type { Express } from "express";
 import type { Pool } from "pg";
-import { pool } from "../database";
 
-type Photo = components["schemas"]["Photo"];
+interface PhotoRecord {
+	id: string;
+	user_id: string;
+	filename: string;
+	original_filename: string | null;
+	file_path: string;
+	file_size: number | null;
+	mime_type: PhotoMimeType;
+	is_primary: boolean;
+	display_order: number;
+	created_at: Date;
+}
 
-export class PhotoRepository extends BaseRepository<Photo> {
+/** user_photos row -> API Photo. */
+const PHOTO_COLUMNS = `
+	id, user_id, filename,
+	'/' || ltrim(file_path, '/') AS image_url,
+	file_size, mime_type,
+	is_primary AS is_main,
+	display_order,
+	to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS uploaded_at`;
+
+export const MAX_PHOTOS_PER_USER = 5;
+
+export class PhotoLimitError extends Error {
+	constructor() {
+		super(`A user can have at most ${MAX_PHOTOS_PER_USER} photos`);
+		this.name = "PhotoLimitError";
+	}
+}
+
+export class PhotoRepository extends BaseRepository<PhotoRecord> {
 	constructor(pool: Pool) {
 		super(pool, {
 			tableName: "user_photos",
 			primaryKey: "id",
-			autoManagedColumns: ["id", "created_at", "updated_at"],
-			defaultTextFields: ["filename", "original_filename"],
+			columns: [
+				"user_id",
+				"filename",
+				"original_filename",
+				"file_path",
+				"file_size",
+				"mime_type",
+				"is_primary",
+				"display_order",
+				"created_at",
+			],
+			sortableColumns: ["display_order", "created_at"],
 			defaultOrderBy: "display_order",
 			defaultOrderDirection: "ASC",
 		});
 	}
 
 	async findByUserId(userId: string): Promise<Photo[]> {
-		const query = `
-			SELECT 
-				id,
-				user_id,
-				filename,
-				original_filename,
-				file_path as image_url,
-				file_size,
-				mime_type,
-				is_primary as is_main,
-				display_order,
-				created_at as uploaded_at
-			FROM user_photos 
-			WHERE user_id = $1 
-			ORDER BY display_order ASC, created_at ASC
-		`;
-
-		const result = await pool.query(query, [userId]);
-		return result.rows.map((row: Photo & { uploaded_at: Date }) => {
-			const image_url = row.image_url.startsWith("/") ? row.image_url : `/${row.image_url}`;
-			return {
-				...row,
-				image_url,
-				uploaded_at: new Date(row.uploaded_at).toISOString(),
-			};
-		});
+		const result = await this.pool.query<Photo>(
+			`SELECT ${PHOTO_COLUMNS} FROM user_photos WHERE user_id = $1
+			 ORDER BY display_order ASC, created_at ASC`,
+			[userId],
+		);
+		return result.rows;
 	}
 
 	async findByIdAndUser(photoId: string, userId: string): Promise<Photo | null> {
-		const query = `
-			SELECT 
-				id,
-				user_id,
-				filename,
-				original_filename,
-				file_path as image_url,
-				file_size,
-				mime_type,
-				is_primary as is_main,
-				display_order,
-				created_at as uploaded_at
-			FROM user_photos 
-			WHERE id = $1 AND user_id = $2
-		`;
-
-		const result = await pool.query(query, [photoId, userId]);
-		if (result.rows.length === 0) return null;
-
-		const row = result.rows[0];
-		const image_url = row.image_url.startsWith("/") ? row.image_url : `/${row.image_url}`;
-		return {
-			...row,
-			image_url,
-			uploaded_at: new Date(row.uploaded_at).toISOString(),
-		};
+		const result = await this.pool.query<Photo>(
+			`SELECT ${PHOTO_COLUMNS} FROM user_photos WHERE id = $1 AND user_id = $2`,
+			[photoId, userId],
+		);
+		return result.rows[0] ?? null;
 	}
 
 	async countByUserId(userId: string): Promise<number> {
-		const query = "SELECT COUNT(*) as count FROM user_photos WHERE user_id = $1";
-		const result = await pool.query(query, [userId]);
-		return parseInt(result.rows[0].count, 10);
+		const result = await this.pool.query<{ count: number }>(
+			"SELECT COUNT(*)::int AS count FROM user_photos WHERE user_id = $1",
+			[userId],
+		);
+		return result.rows[0].count;
 	}
 
-	async createPhoto(userId: string, file: Express.Multer.File): Promise<Photo> {
-		// Generate unique filename
-		const timestamp = Date.now();
-		const ext = path.extname(file.originalname);
-		const filename = `photo_${timestamp}${ext}`;
-		const filePath = `uploads/users/${userId}/${filename}`;
-
-		// Ensure directory exists
-		const dirPath = path.dirname(path.join(process.cwd(), filePath));
-		await fs.mkdir(dirPath, { recursive: true });
-
-		// Move file to permanent location
-		await fs.rename(file.path, path.join(process.cwd(), filePath));
-
-		// Get next display order
-		const orderQuery =
-			"SELECT COALESCE(MAX(display_order), -1) + 1 as next_order FROM user_photos WHERE user_id = $1";
-		const orderResult = await pool.query(orderQuery, [userId]);
-		const displayOrder = orderResult.rows[0].next_order;
-
-		// Insert into database
-		const insertQuery = `
-			INSERT INTO user_photos (
-				user_id, filename, original_filename, file_path, 
-				file_size, mime_type, display_order
-			) VALUES ($1, $2, $3, $4, $5, $6, $7)
-			RETURNING 
-				id,
-				user_id,
-				filename,
-				original_filename,
-				file_path as image_url,
-				file_size,
-				mime_type,
-				is_primary as is_main,
-				display_order,
-				created_at as uploaded_at
-		`;
-
-		const result = await pool.query(insertQuery, [
-			userId,
-			filename,
-			file.originalname,
-			filePath,
-			file.size,
-			file.mimetype,
-			displayOrder,
-		]);
-
-		const row = result.rows[0];
-		const image_url = row.image_url.startsWith("/") ? row.image_url : `/${row.image_url}`;
-		return {
-			...row,
-			image_url,
-			uploaded_at: new Date(row.uploaded_at).toISOString(),
-		};
+	async userHasMainPhoto(userId: string): Promise<boolean> {
+		const result = await this.pool.query(
+			"SELECT 1 FROM user_photos WHERE user_id = $1 AND is_primary = true LIMIT 1",
+			[userId],
+		);
+		return (result.rowCount ?? 0) > 0;
 	}
 
-	async deleteByIdAndUser(photoId: string, userId: string): Promise<boolean> {
-		// First get the photo to delete the physical file
-		const photo = await this.findByIdAndUser(photoId, userId);
-		if (!photo) return false;
-
-		// Delete from database
-		const deleteQuery = "DELETE FROM user_photos WHERE id = $1 AND user_id = $2";
-		const result = await pool.query(deleteQuery, [photoId, userId]);
-
-		if (result.rowCount && result.rowCount > 0) {
-			// Delete physical file
-			try {
-				const fullFilePath = path.join(process.cwd(), photo.image_url);
-				await fs.unlink(fullFilePath);
-			} catch {
-				// Log error but don't fail the operation
-				// Use logger if available in your project
-			}
-			return true;
-		}
-
-		return false;
-	}
-	async setAsMain(photoId: string, userId: string): Promise<boolean> {
-		// Use transaction to ensure consistency
-		const client = await pool.connect();
-
+	/**
+	 * Insert a photo row for an already stored file. Serialised per user (row lock on the user),
+	 * so the 5-photo limit holds under concurrent uploads. The first photo becomes the main one.
+	 */
+	async insertPhoto(data: {
+		userId: string;
+		filename: string;
+		originalFilename: string | null;
+		filePath: string;
+		fileSize: number;
+		mimeType: PhotoMimeType;
+	}): Promise<Photo> {
+		const client = await this.pool.connect();
 		try {
 			await client.query("BEGIN");
-
-			// First, unset any existing primary photo for this user
-			await client.query(
-				"UPDATE user_photos SET is_primary = false WHERE user_id = $1 AND is_primary = true",
-				[userId],
+			await client.query("SELECT 1 FROM users WHERE id = $1 FOR UPDATE", [data.userId]);
+			const { rows } = await client.query<{ count: number; next_order: number }>(
+				`SELECT COUNT(*)::int AS count, COALESCE(MAX(display_order) + 1, 0)::int AS next_order
+				 FROM user_photos WHERE user_id = $1`,
+				[data.userId],
 			);
+			if (rows[0].count >= MAX_PHOTOS_PER_USER) throw new PhotoLimitError();
 
-			// Then set the new primary photo
-			const result = await client.query(
-				"UPDATE user_photos SET is_primary = true WHERE id = $1 AND user_id = $2",
-				[photoId, userId],
+			const inserted = await client.query<Photo>(
+				`INSERT INTO user_photos
+					(user_id, filename, original_filename, file_path, file_size, mime_type, display_order, is_primary)
+				 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+				 RETURNING ${PHOTO_COLUMNS}`,
+				[
+					data.userId,
+					data.filename,
+					data.originalFilename?.slice(0, 255) ?? null,
+					data.filePath,
+					data.fileSize,
+					data.mimeType,
+					rows[0].next_order,
+					rows[0].count === 0,
+				],
 			);
-
 			await client.query("COMMIT");
-			return result.rowCount !== null && result.rowCount > 0;
+			return inserted.rows[0];
 		} catch (error) {
 			await client.query("ROLLBACK");
 			throw error;
@@ -196,95 +137,93 @@ export class PhotoRepository extends BaseRepository<Photo> {
 		}
 	}
 
-	async updatePhoto(
-		photoId: string,
-		userId: string,
-		updateData: UpdatePhotoData,
-	): Promise<Photo | null> {
-		const setClauses: string[] = [];
-		const values: (string | number | boolean)[] = [];
-		let paramIndex = 1;
-
-		// Map API fields to database fields
-		Object.entries(updateData).forEach(([key, value]) => {
-			if (value !== undefined) {
-				let dbField = key;
-				if (key === "is_main") dbField = "is_primary";
-				setClauses.push(`${dbField} = $${paramIndex}`);
-				values.push(value);
-				paramIndex++;
+	/**
+	 * Delete a photo; returns its stored path so the caller can remove the file. If it was the
+	 * main photo, the next one in display order becomes main.
+	 */
+	async deleteByIdAndUser(photoId: string, userId: string): Promise<string | null> {
+		const client = await this.pool.connect();
+		try {
+			await client.query("BEGIN");
+			const deleted = await client.query<{ file_path: string; is_primary: boolean }>(
+				"DELETE FROM user_photos WHERE id = $1 AND user_id = $2 RETURNING file_path, is_primary",
+				[photoId, userId],
+			);
+			const row = deleted.rows[0];
+			if (row?.is_primary) {
+				await client.query(
+					`UPDATE user_photos SET is_primary = true WHERE id = (
+						SELECT id FROM user_photos WHERE user_id = $1
+						ORDER BY display_order, created_at LIMIT 1)`,
+					[userId],
+				);
 			}
-		});
-
-		if (setClauses.length === 0) {
-			return this.findByIdAndUser(photoId, userId);
+			await client.query("COMMIT");
+			return row?.file_path ?? null;
+		} catch (error) {
+			await client.query("ROLLBACK");
+			throw error;
+		} finally {
+			client.release();
 		}
+	}
 
-		const query = `
-			UPDATE user_photos 
-			SET ${setClauses.join(", ")} 
-			WHERE id = $${paramIndex} AND user_id = $${paramIndex + 1}
-			RETURNING 
-				id,
-				user_id,
-				filename,
-				original_filename,
-				file_path as image_url,
-				file_size,
-				mime_type,
-				is_primary as is_main,
-				display_order,
-				created_at as uploaded_at
-		`;
-
-		values.push(photoId, userId);
-		const result = await pool.query(query, values);
-
-		if (result.rows.length === 0) return null;
-
-		const row = result.rows[0];
-		const image_url = row.image_url.startsWith("/") ? row.image_url : `/${row.image_url}`;
-		return {
-			...row,
-			image_url,
-			uploaded_at: new Date(row.uploaded_at).toISOString(),
-		};
+	async setAsMain(photoId: string, userId: string): Promise<boolean> {
+		const client = await this.pool.connect();
+		try {
+			await client.query("BEGIN");
+			const owned = await client.query("SELECT 1 FROM user_photos WHERE id = $1 AND user_id = $2", [
+				photoId,
+				userId,
+			]);
+			if ((owned.rowCount ?? 0) === 0) {
+				await client.query("ROLLBACK");
+				return false;
+			}
+			await client.query(
+				"UPDATE user_photos SET is_primary = false WHERE user_id = $1 AND is_primary = true",
+				[userId],
+			);
+			await client.query("UPDATE user_photos SET is_primary = true WHERE id = $1", [photoId]);
+			await client.query("COMMIT");
+			return true;
+		} catch (error) {
+			await client.query("ROLLBACK");
+			throw error;
+		} finally {
+			client.release();
+		}
 	}
 
 	/**
-	 * Update display_order for a user's photos in a single transaction.
-	 * The array order defines the new display_order starting at 0.
+	 * Set display_order from the given list (index = new order). The list must contain exactly
+	 * the user's photos.
 	 */
 	async updateDisplayOrder(userId: string, photoIds: string[]): Promise<boolean> {
-		const client = await pool.connect();
+		const client = await this.pool.connect();
 		try {
 			await client.query("BEGIN");
-			// Validate that all provided ids belong to the user
 			const { rows } = await client.query<{ id: string }>(
 				"SELECT id FROM user_photos WHERE user_id = $1",
 				[userId],
 			);
 			const owned = new Set(rows.map((r) => r.id));
-			for (const pid of photoIds) {
-				if (!owned.has(pid)) {
-					await client.query("ROLLBACK");
-					return false;
-				}
+			const unique = new Set(photoIds);
+			if (unique.size !== photoIds.length || photoIds.some((id) => !owned.has(id))) {
+				await client.query("ROLLBACK");
+				return false;
 			}
-
-			// Update each photo's display_order according to its position
-			for (let i = 0; i < photoIds.length; i++) {
+			for (const [index, id] of photoIds.entries()) {
 				await client.query(
 					"UPDATE user_photos SET display_order = $1 WHERE id = $2 AND user_id = $3",
-					[i, photoIds[i], userId],
+					[index, id, userId],
 				);
 			}
-
 			await client.query("COMMIT");
 			return true;
-		} catch (e) {
+		} catch (error) {
 			await client.query("ROLLBACK");
-			throw e;
+			throw error;
 		} finally {
 			client.release();
 		}

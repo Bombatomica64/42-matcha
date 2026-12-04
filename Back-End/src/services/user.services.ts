@@ -1,7 +1,6 @@
 import type { PaginatedResponse } from "@generated/typescript/api";
-import type { User } from "@models/user.entity";
-import { UserRepository } from "@repositories/user.repository";
-import { NotificationEmitter } from "@utils/notification-emitter";
+import type { User, UserUpdate } from "@models/user.entity";
+import { USER_DETAILS_COLUMNS, UserRepository } from "@repositories/user.repository";
 import { createPaginatedResponse } from "@utils/pagination";
 import { pool } from "../database";
 import { BlockService } from "./block.service";
@@ -21,69 +20,13 @@ export class UserService {
 		this.matchService = new MatchService();
 	}
 
-	/**
-	 * Filter sensitive fields from user data
-	 */
-	private filterSensitiveFields(
-		user: User,
-	): Omit<User, "password" | "email_verification_token" | "password_reset_token"> {
-		return {
-			id: user.id,
-			username: user.username,
-			email: user.email,
-			birth_date: user.birth_date,
-			bio: user.bio,
-			first_name: user.first_name,
-			last_name: user.last_name,
-			activated: user.activated,
-			profile_complete: user.profile_complete,
-			gender: user.gender,
-			sexual_orientation: user.sexual_orientation,
-			location: user.location,
-			location_manual: user.location_manual,
-			fame_rating: user.fame_rating,
-			last_seen: user.last_seen,
-			online_status: user.online_status,
-			email_verified_at: user.email_verified_at,
-			password_reset_expires_at: user.password_reset_expires_at,
-			likes_received_count: user.likes_received_count,
-			views_count: user.views_count,
-			matches_count: user.matches_count,
-			created_at: user.created_at,
-			updated_at: user.updated_at,
-			hashtags: user.hashtags,
-			photos: user.photos,
-		};
+	/** A user with photos and hashtags (no secrets). Views are recorded by the caller. */
+	public async getUserById(id: string): Promise<User | null> {
+		return this.userRepository.findUserById(id);
 	}
 
-	/**
-	 * Get selected user by ID (with sensitive fields filtered)
-	 */
-	public async getUserById(id: string, selfUserId: string = ""): Promise<User | null> {
-		const user = await this.userRepository.findById(id);
-		if (selfUserId && user) {
-			await NotificationEmitter.profileView(id, selfUserId);
-		}
-		return user;
-	}
-
-	/**
-	 * Update user by ID (with sensitive fields filtered)
-	 */
-	public async updateUser(
-		id: string,
-		data: Partial<User>,
-	): Promise<Omit<User, "password" | "email_verification_token" | "password_reset_token"> | null> {
-		// Update the user using base repository
-		const updateResult = await this.userRepository.update(id, data);
-		
-		// If update was successful, fetch the complete user data with proper transformations
-		if (updateResult) {
-			const updatedUser = await this.userRepository.findById(id);
-			return updatedUser ? this.filterSensitiveFields(updatedUser) : null;
-		}
-		
-		return null;
+	public async updateUser(id: string, data: UserUpdate): Promise<User | null> {
+		return this.userRepository.updateUser(id, data);
 	}
 
 	/**
@@ -245,34 +188,21 @@ export class UserService {
 			limit = 20,
 		} = options;
 
-		// Calculate offset from page
 		const offset = (page - 1) * limit;
-
-		// Use stored procedure
-		const usersResult = await pool.query(
-			"SELECT * FROM get_discoverable_users($1, $2, $3, $4, $5, $6, $7)",
+		const usersResult = await pool.query<User>(
+			`WITH d AS (
+				SELECT d.id, row_number() OVER () AS rank
+				FROM get_discoverable_users($1, $2, $3, $4, $5, $6, $7) d
+			)
+			SELECT ${USER_DETAILS_COLUMNS} FROM d JOIN users u ON u.id = d.id ORDER BY d.rank`,
 			[userId, maxDistance, ageMin, ageMax, minFameRating, limit, offset],
 		);
-
-		// Get total count (separate simpler query)
-		const countResult = await pool.query(
-			"SELECT COUNT(*) as total FROM get_discoverable_users($1, $2, $3, $4, $5, 999999, 0)",
+		const countResult = await pool.query<{ total: number }>(
+			"SELECT COUNT(*)::int AS total FROM get_discoverable_users($1, $2, $3, $4, $5, 999999, 0)",
 			[userId, maxDistance, ageMin, ageMax, minFameRating],
 		);
-
-		const users = usersResult.rows.map((row) => ({
-			...row,
-			location: row.location
-				? {
-						type: "Point",
-						coordinates: [row.location.x, row.location.y],
-					}
-				: null,
-			hashtags: [],
-			photos: [],
-		})) as User[];
-
-		const total = parseInt(countResult.rows[0].total, 10);
+		const users = usersResult.rows;
+		const total = countResult.rows[0].total;
 
 		// Create standardized paginated response
 		return createPaginatedResponse(users, total, page, limit, "/users/discover", {

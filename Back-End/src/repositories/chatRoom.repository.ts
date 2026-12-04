@@ -9,6 +9,7 @@ export class ChatRoomRepository extends BaseRepository<ChatRoom> {
 		super(pool, {
 			tableName: "chat_rooms",
 			primaryKey: "id",
+			columns: ["user1_id", "user2_id", "created_at"],
 			autoManagedColumns: ["created_at", "id"],
 			defaultOrderBy: "created_at",
 			defaultOrderDirection: "DESC",

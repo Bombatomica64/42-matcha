@@ -1,33 +1,27 @@
 import { PhotoController } from "@controllers/photo.controller";
-import { PhotoService } from "@services/photo.service";
+import { MAX_PHOTO_BYTES, PhotoService } from "@services/photo.service";
 import { Router } from "express";
 import multer from "multer";
 
+/**
+ * Uploads stay in memory (max 5 MB, one file): nothing touches the disk until the bytes have been
+ * identified as an image, so a rejected upload leaves no temp file behind.
+ */
 const upload = multer({
-	dest: "uploads/",
-	limits: { fileSize: 100 * 1024 * 1024 }, // 100MB limit
-	fileFilter: (_req, file, cb) => {
-		if (file.mimetype.startsWith("image/")) {
-			cb(null, true);
-		} else {
-			cb(new Error("Only image files are allowed"));
-		}
-	},
+	storage: multer.memoryStorage(),
+	limits: { fileSize: MAX_PHOTO_BYTES, files: 1, fields: 5 },
 });
 
 const photoRoutes = (): Router => {
 	const router = Router();
-	const photoService = new PhotoService();
-	const photoController = new PhotoController(photoService);
+	const photoController = new PhotoController(new PhotoService());
 
-	// Photo endpoints
 	router.get("/", photoController.getUserPhotos.bind(photoController));
 	router.post("/", upload.single("photo"), photoController.uploadPhoto.bind(photoController));
+	router.put("/order", photoController.updateOrder.bind(photoController));
 	router.get("/:photoId", photoController.getPhotoById.bind(photoController));
 	router.delete("/:photoId", photoController.deletePhoto.bind(photoController));
 	router.post("/:photoId/main", photoController.setMainPhoto.bind(photoController));
-  // Reorder photos for current user
-  router.put("/order", photoController.updateOrder.bind(photoController));
 
 	return router;
 };

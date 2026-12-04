@@ -1,104 +1,79 @@
-import { dbUserToApiUser } from "@mappers/user.mapper";
+import { toSelfUser } from "@mappers/user.mapper";
 import { UserRepository } from "@repositories/user.repository";
+import { ACCESS_COOKIE, accessCookieOptions, REFRESH_COOKIE, readCookie } from "@utils/cookies";
+import { sendError } from "@utils/http";
 import { decodeJwt, refreshAccessToken, verifyJwt } from "@utils/jwt";
 import type { NextFunction, Request, Response } from "express";
 import { pool } from "../database";
 import { logger } from "../server";
 
-const nonProtectedEndpoints: Array<string> = [
+const nonProtectedEndpoints: ReadonlySet<string> = new Set([
 	"/auth/login",
 	"/auth/register",
 	"/auth/verifyEmail",
 	"/auth/resetPassword",
+	"/auth/changePassword",
 	"/auth/refresh",
-];
+	"/auth/google",
+	"/auth/google/callback",
+	"/auth/university/login",
+	"/auth/university/callback",
+]);
 
 const userRepository = new UserRepository(pool);
 
+function bearerToken(req: Request): string | undefined {
+	const header = req.headers.authorization;
+	if (!header?.toLowerCase().startsWith("bearer ")) return undefined;
+	return header.slice(7).trim() || undefined;
+}
+
+/**
+ * Authenticate with `Authorization: Bearer <access token>`. When the access token has expired
+ * but the httpOnly refresh cookie is valid, a new access token is issued in `X-New-Access-Token`.
+ * Sets `res.locals.user` to the caller's own profile.
+ */
 export const jwtMiddleware = async (req: Request, res: Response, next: NextFunction) => {
-	if (nonProtectedEndpoints.includes(req.path)) {
+	if (nonProtectedEndpoints.has(req.path)) {
 		return next();
 	}
 
-	// Access token retrieval: Authorization header (Bearer) preferred, else cookie fallback
-	let jwt = req.headers.authorization?.split(" ")[1];
-	if (!jwt && req.cookies?.access_token) {
-		jwt = req.cookies.access_token;
-	}
-
-	if (!jwt) {
-		return res.status(401).json({ message: "Unauthorized" });
+	let token = bearerToken(req);
+	if (!token) {
+		return sendError(res, 401, "AUTH_REQUIRED", "Unauthorized");
 	}
 
 	try {
-		let decoded = decodeJwt(jwt);
-		let userId: string = decoded?.userId || "";
-		let currentToken = jwt;
-
-		// Check if token is an access token
-		if (decoded?.type !== "access") {
-			return res.status(401).json({ message: "Invalid token type" });
+		const decoded = decodeJwt(token);
+		if (!decoded?.userId || decoded.type !== "access") {
+			return sendError(res, 401, "INVALID_TOKEN", "Invalid token type");
 		}
 
-		if (!userId) {
-			return res.status(401).json({ message: "Unauthorized" });
+		if (decoded.exp && Date.now() >= decoded.exp * 1000) {
+			const refreshToken = readCookie(req.headers, REFRESH_COOKIE);
+			const refreshed = refreshToken ? refreshAccessToken(refreshToken) : null;
+			if (!refreshed) {
+				return sendError(res, 401, "TOKEN_EXPIRED", "Access token expired");
+			}
+			token = refreshed;
+			res.setHeader("X-New-Access-Token", refreshed);
+			res.cookie(ACCESS_COOKIE, refreshed, accessCookieOptions);
 		}
 
-		// Check if access token is expired
-		if (decoded?.exp && Date.now() >= decoded.exp * 1000) {
-			// Check refresh token in http cookies
-			const refreshToken = req.cookies.refreshToken;
-			if (!refreshToken) {
-				return res.status(401).json({ message: "Unauthorized" });
-			}
-
-			// Verify the refresh token
-			const decodedRefreshToken = await verifyJwt(refreshToken);
-			if (!decodedRefreshToken) {
-				return res.status(401).json({ message: "Invalid refresh token" });
-			}
-			if (decodedRefreshToken.exp && Date.now() >= decodedRefreshToken.exp * 1000) {
-				return res.status(401).json({ message: "Refresh token expired" });
-			}
-
-			// Issue new access token and continue the call
-			const newAccessToken = refreshAccessToken(refreshToken); // Add await if async
-			if (!newAccessToken) {
-				return res.status(401).json({ message: "Failed to issue new access token" });
-			}
-
-			// Update variables with new token info
-			decoded = decodeJwt(newAccessToken);
-			userId = decoded?.userId || "";
-			currentToken = newAccessToken;
-
-			// Send new access token to client via header and update cookie
-			res.setHeader("X-New-Access-Token", newAccessToken);
-			res.cookie("access_token", newAccessToken, {
-				httpOnly: false, // kept readable by client to mirror state if needed
-				secure: process.env.NODE_ENV === "production",
-				sameSite: "lax",
-				maxAge: 15 * 60 * 1000,
-			});
+		const verified = verifyJwt(token);
+		if (!verified?.userId || verified.type !== "access") {
+			return sendError(res, 401, "INVALID_TOKEN", "Token verification failed");
 		}
 
-		// Verify the current token (original or refreshed)
-		const verifiedToken = await verifyJwt(currentToken);
-		if (!verifiedToken) {
-			return res.status(401).json({ message: "Token verification failed" });
-		}
-
-		// Await the user lookup
-		const user = await userRepository.findById(userId);
-
+		const user = await userRepository.findUserById(verified.userId);
 		if (!user) {
-			return res.status(401).json({ message: "User not found" });
+			return sendError(res, 401, "USER_NOT_FOUND", "User not found");
 		}
 
-		res.locals.user = dbUserToApiUser(user);
+		res.locals.user = toSelfUser(user);
 		next();
 	} catch (error) {
 		logger.error(`JWT middleware error: ${error}`);
-		return res.status(401).json({ message: "Invalid token" });
+		return sendError(res, 401, "INVALID_TOKEN", "Invalid token");
 	}
 };

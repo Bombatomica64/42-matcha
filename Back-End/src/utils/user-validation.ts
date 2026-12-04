@@ -13,6 +13,13 @@ export const READONLY_FIELDS = [
 	"likes_received_count",
 	"views_count",
 	"matches_count",
+	"likes_received",
+	"views",
+	"matches",
+	"likes_given_count",
+	"fame_rating", // computed in SQL from likes, views and matches
+	"profile_complete",
+	"location_manual", // set by the server when a location is written
 	"photos", // Photos are managed through separate endpoints
 	"hashtags", // Hashtags might be managed separately
 ] as const;
@@ -46,9 +53,6 @@ export const MODIFIABLE_FIELDS = [
 	"gender",
 	"sexual_orientation",
 	"location",
-	"location_manual",
-	"fame_rating",
-	"profile_complete",
 ] as const;
 
 export type ModifiableField = (typeof MODIFIABLE_FIELDS)[number];

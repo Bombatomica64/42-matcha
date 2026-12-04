@@ -1,4 +1,5 @@
 import { UserController } from "@controllers/user.controller";
+import { interactionLimiter } from "@middleware/rate-limit.middleware";
 import {
 	validateUserPatchRequest,
 	validateUserPutRequest,
@@ -33,14 +34,14 @@ const userRoutes = (): Router => {
 	router.get("/matches", userController.getCurrentUserMatches.bind(userController));
 
 	// Like endpoints (legacy with privacy protection)
-	router.post("/:id/like", userController.likeUser.bind(userController));
-	router.delete("/:id/like", userController.unlikeUser.bind(userController));
+	router.post("/:id/like", interactionLimiter, userController.likeUser.bind(userController));
+	router.delete("/:id/like", interactionLimiter, userController.unlikeUser.bind(userController));
 	router.get("/:id/likes", userController.getUserLikes.bind(userController)); // Privacy protected
 
 	// Block endpoints (legacy with privacy protection)
 	router.get("/:id/blocked", userController.getBlockedUsers.bind(userController)); // Privacy protected
-	router.post("/:id/block", userController.blockUser.bind(userController));
-	router.delete("/:id/block", userController.unblockUser.bind(userController));
+	router.post("/:id/block", interactionLimiter, userController.blockUser.bind(userController));
+	router.delete("/:id/block", interactionLimiter, userController.unblockUser.bind(userController));
 
 	// Legacy matches endpoint (privacy protected)
 	router.get("/:id/matches", userController.getUserMatches.bind(userController));

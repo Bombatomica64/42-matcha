@@ -331,7 +331,8 @@ describe("Photo Routes", () => {
 
 			const body = response.body as ErrorResponse;
 			expect(typeof body.error).toBe("string");
-			expect(body.error).toContain("maximum");
+			expect(body.error).toBe("PHOTO_LIMIT_REACHED");
+			expect(body.message).toContain("maximum");
 		});
 	});
 

@@ -1,24 +1,14 @@
-// Unified Photo interface that matches both database and API schema
+export type PhotoMimeType = "image/jpeg" | "image/png" | "image/gif" | "image/webp";
+
+/** A photo in API shape (`user_photos.file_path` is exposed as `image_url`, `is_primary` as `is_main`). */
 export interface Photo {
 	id: string;
 	user_id: string;
 	filename: string;
-	original_filename?: string;
-	file_path: string; // This is the file_path in database but presented as image_url
+	image_url: string;
 	file_size?: number;
-	mime_type: "image/jpeg" | "image/png" | "image/gif" | "image/webp";
+	mime_type: PhotoMimeType;
 	is_main: boolean;
 	display_order: number;
-	uploaded_at: string; // This is created_at in database but presented as uploaded_at
+	uploaded_at: string;
 }
-
-export type CreatePhotoData = Omit<Photo, "id" | "uploaded_at">;
-export type UpdatePhotoData = Partial<Omit<Photo, "id" | "user_id" | "uploaded_at">>;
-
-// Database field mapping (for SQL queries only)
-export const DB_FIELD_MAP = {
-	user_id: "user_id",
-	image_url: "file_path",
-	is_main: "is_primary",
-	uploaded_at: "created_at",
-} as const;

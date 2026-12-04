@@ -1,5 +1,5 @@
-import type { components } from "@generated/typescript/api";
-import { dbUserToApiUser } from "@mappers/user.mapper";
+import type { SelfUser } from "@mappers/user.mapper";
+import { toSelfUser } from "@mappers/user.mapper";
 import { UserRepository } from "@repositories/user.repository";
 import { verifyJwt } from "@utils/jwt";
 import type { Socket } from "socket.io";
@@ -12,7 +12,7 @@ import { setupNotificationHandlers } from "./notifications.socket";
 declare module "socket.io" {
 	interface Socket {
 		userId: string;
-		user: components["schemas"]["User"];
+		user: SelfUser;
 	}
 }
 
@@ -56,13 +56,13 @@ export function registerConnectionHandlers() {
 
 			// Attach user info to socket
 			socket.userId = decoded.userId;
-			const user = await userRepository.findById(decoded.userId);
+			const user = await userRepository.findUserById(decoded.userId);
 
 			if (!user) {
 				return next(new Error("User not found"));
 			}
 
-			socket.user = dbUserToApiUser(user);
+			socket.user = toSelfUser(user);
 
 			next();
 		} catch (err) {

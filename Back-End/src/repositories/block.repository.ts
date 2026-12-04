@@ -35,8 +35,8 @@ export class BlockRepository extends BaseRepository<UserBlock> {
 		super(pool, {
 			tableName: "user_blocks",
 			primaryKey: "id",
+			columns: ["blocker_id", "blocked_id", "created_at"],
 			autoManagedColumns: ["id", "created_at"],
-			defaultTextFields: [],
 			defaultOrderBy: "created_at",
 			defaultOrderDirection: "DESC",
 		});

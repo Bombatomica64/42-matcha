@@ -18,6 +18,8 @@
 Back-End/.env
 Back-End/.env.test
 Back-End/uploads/*
+# written and removed again by the photo tests
+Back-End/tests/fixtures/
 # Angular CLI and build artefacts
 /.angular-cli.json
 /.ng/

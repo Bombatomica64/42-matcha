@@ -330,8 +330,8 @@ export class LikeService {
     `;
 
 		const [likesResult, countResult] = await Promise.all([
-			this.likeRepository.query(query, [userId, limit, offset]),
-			this.likeRepository.query(countQuery, [userId]),
+			this.likeRepository.query<UserLike & { liked_at: Date }>(query, [userId, limit, offset]),
+			this.likeRepository.query<{ count: string }>(countQuery, [userId]),
 		]);
 
 		const likes = likesResult.rows.map((row: UserLike & { liked_at: Date }) => ({
