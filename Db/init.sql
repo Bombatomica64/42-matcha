@@ -382,3 +382,7 @@ ALTER TABLE users
 -- Helpful partial unique indexes for optional columns
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_id ON users(google_id) WHERE google_id IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_university_id ON users(university_id) WHERE university_id IS NOT NULL;
+
+-- Bonus: users map
+-- GET /users/map filters by a lon/lat rectangle on the geometry; this index serves it.
+CREATE INDEX IF NOT EXISTS idx_users_location_geom ON users USING GIST ((location::geometry));
