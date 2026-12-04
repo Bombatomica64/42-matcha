@@ -110,7 +110,7 @@ import { TokenStore } from "../../services/token-store";
 			border-radius: 999px;
 			padding: 0.6rem 1.25rem;
 			font: inherit;
-			font-weight: 600;
+			font-weight: 700;
 			cursor: pointer;
 			color: #fff;
 			background: color-mix(in srgb, var(--call-fg) 18%, transparent);

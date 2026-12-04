@@ -1,12 +1,20 @@
-/* Design tokens. Components use these custom properties only, never raw colours. */
+/*
+ * Design tokens. Components use these custom properties only, never raw colours.
+ *
+ * Matcha's identity comes from the tea house: green-tinted shoji paper, sumi ink, whisked
+ * matcha as the working colour, and ume (pickled plum) kept for love alone: likes, matches,
+ * unread counts. Names and titles are set in Zen Old Mincho; the interface in Zen Kaku Gothic.
+ */
 :root {
 	color-scheme: light dark;
 
-	--font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+	--font-sans: "Zen Kaku Gothic New", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+	--font-display: "Zen Old Mincho", "Iowan Old Style", Georgia, serif;
 	--font-size-sm: 0.875rem;
 	--font-size-md: 1rem;
-	--font-size-lg: 1.25rem;
-	--font-size-xl: clamp(1.5rem, 1.2rem + 1.2vw, 2rem);
+	--font-size-lg: 1.3125rem;
+	--font-size-xl: clamp(1.75rem, 1.35rem + 1.6vw, 2.625rem);
+	--font-size-xxl: clamp(2.5rem, 1.6rem + 4vw, 4.5rem);
 
 	--space-1: 0.25rem;
 	--space-2: 0.5rem;
@@ -14,54 +22,64 @@
 	--space-4: 1rem;
 	--space-5: 1.5rem;
 	--space-6: 2rem;
+	--space-7: 3rem;
 
-	--radius-sm: 0.375rem;
-	--radius-md: 0.75rem;
-	--radius-lg: 1.25rem;
+	/* Photos keep crisp corners; panels are only softened; pills are for actions. */
+	--radius-sm: 0.25rem;
+	--radius-md: 0.5rem;
+	--radius-lg: 0.75rem;
 	--radius-full: 999px;
 
-	--header-height: 3.75rem;
+	--header-height: 4rem;
 	--bottom-nav-height: 3.75rem;
 	--content-width: 72rem;
 
-	--color-bg: #faf7f8;
-	--color-surface: #ffffff;
-	--color-surface-2: #f3eef0;
-	--color-border: #e4dadd;
-	--color-text: #1f1a1c;
-	--color-text-muted: #6b5f64;
-	--color-accent: #d6336c;
-	--color-accent-hover: #b82a5b;
-	--color-accent-soft: #fbe3ec;
-	--color-on-accent: #ffffff;
-	--color-danger: #c92a2a;
-	--color-danger-soft: #fde8e8;
-	--color-success: #2b8a3e;
-	--color-success-soft: #e6f4ea;
-	--color-online: #2fb344;
-	--color-focus: #4c6ef5;
-	--shadow-sm: 0 1px 2px rgb(0 0 0 / 0.06), 0 1px 3px rgb(0 0 0 / 0.08);
-	--shadow-md: 0 4px 16px rgb(0 0 0 / 0.12);
+	--color-bg: #f2f4ea; /* shoji */
+	--color-surface: #fbfcf6; /* washi */
+	--color-surface-2: #e7ecd9;
+	--color-border: #d5dcc3;
+	--color-text: #1f2619; /* sumi */
+	--color-text-muted: #5c6650;
+	--color-accent: #4e6a1e; /* koicha */
+	--color-accent-hover: #3d5416;
+	--color-accent-soft: #dde8bd; /* usucha */
+	--color-on-accent: #fbfcf6;
+	--color-love: #b3304f; /* ume */
+	--color-love-hover: #962642;
+	--color-love-soft: #f6dfe3;
+	--color-on-love: #fff8f9;
+	--color-danger: #a8321e;
+	--color-danger-soft: #f8e3dc;
+	--color-success: #3f6a1e;
+	--color-success-soft: #e1ecc8;
+	--color-online: #5f9e1f;
+	--color-focus: #2f5ea8;
+	--shadow-sm: none;
+	--shadow-md: 0 12px 32px rgb(31 38 25 / 0.18);
 }
 
 @mixin dark-tokens {
-	--color-bg: #151214;
-	--color-surface: #1f1b1d;
-	--color-surface-2: #2a2427;
-	--color-border: #3a3236;
-	--color-text: #f2ecee;
-	--color-text-muted: #b3a6ab;
-	--color-accent: #f06595;
-	--color-accent-hover: #f783ac;
-	--color-accent-soft: #3d1f2b;
-	--color-on-accent: #1a0f13;
-	--color-danger: #ff8787;
-	--color-danger-soft: #3b1d1d;
-	--color-success: #69db7c;
-	--color-success-soft: #1d3322;
-	--color-focus: #91a7ff;
-	--shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
-	--shadow-md: 0 4px 16px rgb(0 0 0 / 0.5);
+	--color-bg: #141a10; /* koicha at night */
+	--color-surface: #1c2416;
+	--color-surface-2: #26301e;
+	--color-border: #344029;
+	--color-text: #eaefdc;
+	--color-text-muted: #a5ae93;
+	--color-accent: #a9c46a;
+	--color-accent-hover: #bfd685;
+	--color-accent-soft: #2d3a1d;
+	--color-on-accent: #141a10;
+	--color-love: #e8768f;
+	--color-love-hover: #f093a7;
+	--color-love-soft: #3e1f27;
+	--color-on-love: #1c0c11;
+	--color-danger: #f0937c;
+	--color-danger-soft: #3d221b;
+	--color-success: #a9c46a;
+	--color-success-soft: #263219;
+	--color-online: #9bd14f;
+	--color-focus: #8fb4f0;
+	--shadow-md: 0 12px 32px rgb(0 0 0 / 0.5);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -87,9 +105,10 @@ body {
 	min-block-size: 100dvh;
 	font-family: var(--font-sans);
 	font-size: var(--font-size-md);
-	line-height: 1.5;
+	line-height: 1.6;
 	color: var(--color-text);
 	background: var(--color-bg);
+	font-kerning: normal;
 	overflow-x: hidden;
 }
 
@@ -104,7 +123,11 @@ h1,
 h2,
 h3 {
 	margin: 0;
-	line-height: 1.2;
+	font-family: var(--font-display);
+	font-weight: 700;
+	line-height: 1.15;
+	letter-spacing: -0.01em;
+	text-wrap: balance;
 }
 
 h1 {
@@ -113,6 +136,10 @@ h1 {
 
 h2 {
 	font-size: var(--font-size-lg);
+}
+
+h3 {
+	font-size: var(--font-size-md);
 }
 
 p {
@@ -159,7 +186,7 @@ a {
 	background: var(--color-surface);
 	color: var(--color-text);
 	font: inherit;
-	font-weight: 600;
+	font-weight: 500;
 	text-decoration: none;
 	cursor: pointer;
 	white-space: nowrap;
@@ -184,6 +211,18 @@ a {
 			background: var(--color-accent-hover);
 			border-color: var(--color-accent-hover);
 			color: var(--color-on-accent);
+		}
+	}
+
+	&.love {
+		background: var(--color-love);
+		border-color: var(--color-love);
+		color: var(--color-on-love);
+
+		&:hover:not(:disabled) {
+			background: var(--color-love-hover);
+			border-color: var(--color-love-hover);
+			color: var(--color-on-love);
 		}
 	}
 
@@ -237,7 +276,7 @@ a {
 
 	> label,
 	> .label {
-		font-weight: 600;
+		font-weight: 500;
 		font-size: var(--font-size-sm);
 	}
 
@@ -286,7 +325,7 @@ a {
 	margin: 0;
 
 	legend {
-		font-weight: 600;
+		font-weight: 500;
 		font-size: var(--font-size-sm);
 		margin-block-end: var(--space-1);
 		padding: 0;
@@ -335,7 +374,6 @@ a {
 	background: var(--color-surface);
 	border: 1px solid var(--color-border);
 	border-radius: var(--radius-md);
-	box-shadow: var(--shadow-sm);
 	padding: var(--space-5);
 }
 
@@ -373,6 +411,11 @@ a {
 		background: var(--color-accent-soft);
 		color: var(--color-accent);
 	}
+
+	&.love {
+		background: var(--color-love-soft);
+		color: var(--color-love);
+	}
 }
 
 .chips {
@@ -388,8 +431,8 @@ a {
 	block-size: 1.25rem;
 	padding-inline: 0.3rem;
 	border-radius: var(--radius-full);
-	background: var(--color-accent);
-	color: var(--color-on-accent);
+	background: var(--color-love);
+	color: var(--color-on-love);
 	font-size: 0.7rem;
 	font-weight: 700;
 	line-height: 1;

@@ -54,7 +54,7 @@
   background: transparent;
   color: var(--dates-muted);
   font: inherit;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
 
   &[aria-selected="true"] {
@@ -154,7 +154,7 @@
 .date-card__name {
   max-inline-size: 100%;
   overflow: hidden;
-  font-weight: 600;
+  font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -185,7 +185,7 @@
   border-radius: 999px;
   background: color-mix(in srgb, var(--dates-text) 8%, transparent);
   font-size: 0.8rem;
-  font-weight: 600;
+  font-weight: 700;
 
   &[data-status="accepted"] {
     background: color-mix(in srgb, var(--dates-success) 15%, transparent);
@@ -216,7 +216,7 @@
   background: transparent;
   color: inherit;
   font: inherit;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
 
   &:disabled {

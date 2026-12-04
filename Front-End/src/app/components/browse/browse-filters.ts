@@ -128,7 +128,7 @@ import { type BrowseCriteria, DEFAULT_ORDER, EMPTY_CRITERIA, parseTags, rangePro
 			align-items: center;
 			gap: var(--space-2);
 			padding: var(--space-3) var(--space-4);
-			font-weight: 600;
+			font-weight: 700;
 			cursor: pointer;
 		}
 		.grid {
@@ -151,7 +151,7 @@ import { type BrowseCriteria, DEFAULT_ORDER, EMPTY_CRITERIA, parseTags, rangePro
 		legend {
 			padding: 0;
 			margin-block-end: var(--space-1);
-			font-weight: 600;
+			font-weight: 700;
 			font-size: var(--font-size-sm);
 		}
 		.pair {

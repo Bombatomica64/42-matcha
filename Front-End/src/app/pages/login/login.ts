@@ -3,6 +3,7 @@ import { form, FormField, FormRoot, required } from "@angular/forms/signals";
 import { Router, RouterLink } from "@angular/router";
 import { FieldErrors } from "../../components/forms/field-errors";
 import { OAuthButtons } from "../../components/oauth-buttons/oauth-buttons";
+import { AuthFrame } from "../../components/shell/auth-frame";
 import { apiErrorMessage } from "../../services/api";
 import { AuthService } from "../../services/auth";
 
@@ -13,10 +14,11 @@ interface LoginModel {
 
 @Component({
 	selector: "app-login",
-	imports: [FormField, FormRoot, FieldErrors, OAuthButtons, RouterLink],
+	imports: [AuthFrame, FormField, FormRoot, FieldErrors, OAuthButtons, RouterLink],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	template: `
-		<section class="page-narrow card">
+		<app-auth-frame>
+		<section class="card">
 			<h1>Log in</h1>
 			<form class="form" [formRoot]="loginForm" novalidate>
 				@if (error()) {
@@ -42,6 +44,7 @@ interface LoginModel {
 			</form>
 			<app-oauth-buttons />
 		</section>
+		</app-auth-frame>
 	`,
 	styles: `
 		h1 {

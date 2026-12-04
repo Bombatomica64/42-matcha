@@ -100,15 +100,15 @@ const START_PATHS: Record<string, string> = {
 			border: 1px solid var(--color-border, color-mix(in srgb, currentColor 25%, transparent));
 			color: inherit;
 			text-decoration: none;
-			font-weight: 600;
+			font-weight: 700;
 			transition: background-color 0.15s ease, border-color 0.15s ease;
 		}
 		.oauth__btn:hover {
-			border-color: var(--color-primary, #e0457b);
-			background: color-mix(in srgb, var(--color-primary, #e0457b) 8%, transparent);
+			border-color: var(--color-accent);
+			background: color-mix(in srgb, var(--color-accent) 8%, transparent);
 		}
 		.oauth__btn:focus-visible {
-			outline: 3px solid var(--color-primary, #e0457b);
+			outline: 3px solid var(--color-accent);
 			outline-offset: 2px;
 		}
 		.oauth__btn--fortytwo {

@@ -14,7 +14,7 @@ import { Icon } from "../ui/icon";
 		<a [routerLink]="['/users', user().id]" class="card-link">
 			<div class="photo">
 				@if (photo(); as src) {
-					<img [src]="src" [alt]="user().first_name" loading="lazy" />
+					<img [src]="src" [alt]="user().first_name" [attr.loading]="eager() ? 'eager' : 'lazy'" [attr.fetchpriority]="eager() ? 'high' : null" />
 				} @else {
 					<span class="no-photo"><app-icon name="user" [size]="48" /></span>
 				}
@@ -23,13 +23,15 @@ import { Icon } from "../ui/icon";
 				</span>
 			</div>
 			<div class="body">
-				<h3>{{ user().first_name }}, {{ user().age }}</h3>
+				<h3>{{ user().first_name }} <span class="age">{{ user().age }}</span></h3>
 				<p class="facts muted">
 					@if (user().distance_km !== null) {
 						<span><app-icon name="pin" [size]="14" /> {{ user().distance_km | number: "1.0-1" }} km</span>
 					}
 					<span><app-icon name="star" [size]="14" /> {{ user().fame_rating | number: "1.1-1" }}</span>
-					<span><app-icon name="heart" [size]="14" /> {{ user().common_tags }} in common</span>
+					@if (user().common_tags) {
+						<span class="shared"><app-icon name="heart" [size]="14" /> {{ user().common_tags }} shared {{ user().common_tags === 1 ? "interest" : "interests" }}</span>
+					}
 				</p>
 				@if (user().hashtags.length) {
 					<p class="chips">
@@ -51,28 +53,31 @@ import { Icon } from "../ui/icon";
 			block-size: 100%;
 			overflow: hidden;
 			border: 1px solid var(--color-border);
-			border-radius: var(--radius-md);
+			border-radius: var(--radius-sm);
 			background: var(--color-surface);
 			color: inherit;
 			text-decoration: none;
-			box-shadow: var(--shadow-sm);
-			transition: transform 0.15s, box-shadow 0.15s;
+			transition: border-color 0.15s;
 
 			&:hover {
-				transform: translateY(-2px);
-				box-shadow: var(--shadow-md);
+				border-color: var(--color-accent);
 				color: inherit;
+			}
+			&:hover img {
+				scale: 1.03;
 			}
 		}
 		.photo {
 			position: relative;
 			aspect-ratio: 4 / 5;
+			overflow: hidden;
 			background: var(--color-surface-2);
 
 			img {
 				inline-size: 100%;
 				block-size: 100%;
 				object-fit: cover;
+				transition: scale 0.4s;
 			}
 		}
 		.no-photo {
@@ -111,7 +116,19 @@ import { Icon } from "../ui/icon";
 			padding: var(--space-3);
 		}
 		h3 {
-			font-size: var(--font-size-md);
+			font-size: var(--font-size-lg);
+			font-weight: 500;
+		}
+		.age {
+			color: var(--color-text-muted);
+		}
+		.shared {
+			color: var(--color-love);
+		}
+		@media (prefers-reduced-motion: reduce) {
+			.photo img {
+				transition: none;
+			}
 		}
 		.facts {
 			display: flex;
@@ -135,5 +152,7 @@ import { Icon } from "../ui/icon";
 export class UserCard {
 	private readonly api = inject(Api);
 	readonly user = input.required<PublicUser>();
+	/** The first row is the likely LCP element: load it eagerly. */
+	readonly eager = input(false);
 	protected readonly photo = computed(() => this.api.mediaUrl(this.user().main_photo_url));
 }
