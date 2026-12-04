@@ -491,6 +491,8 @@ dialog {
  */
 main {
 	view-transition-name: page;
+	/* Tilted prints may lean past the gutter; on a phone that would widen the whole page. */
+	overflow-x: clip;
 }
 ::view-transition-old(root),
 ::view-transition-new(root),
