@@ -1,6 +1,13 @@
 /** IV.3 Browsing and IV.4 Research, against the 500 seeded profiles (read-only). */
 import { randomLetters } from "../support/api.ts";
-import { browseResponse, cardTitle, discoverGrid, isSorted } from "../support/browse.ts";
+import {
+	browseResponse,
+	cardTitle,
+	closeTuning,
+	discoverGrid,
+	isSorted,
+	openTuning,
+} from "../support/browse.ts";
 import { expect, test, visit } from "../support/fixtures.ts";
 
 test.describe("discover", () => {
@@ -18,16 +25,22 @@ test.describe("discover", () => {
 
 		const page = await session(me);
 		await visit(page, "/discover");
-		await expect(page.getByRole("button", { name: "Swipe" })).toHaveAttribute(
+		// Discover shows people only; sorting, filters and the view switch wait behind one button.
+		await expect(page.getByLabel("Sort by")).toBeHidden();
+		const sheet = await openTuning(page);
+		await expect(sheet.getByRole("button", { name: "Swipe" })).toHaveAttribute(
 			"aria-pressed",
 			"true",
 		);
-		await page.getByText("Filters", { exact: true }).click();
 		await page.getByLabel("Interests").fill(`#${tag}`);
 		const deckOrder = await browseResponse(page, "discover", () =>
 			page.getByRole("button", { name: "Apply filters" }).click(),
 		);
 		expect(deckOrder.users.map((u) => u.id).sort()).toEqual([stranger.id, fan.id].sort());
+		await expect(sheet).toBeHidden();
+		await expect(
+			page.getByRole("button", { name: "Sort and filter (filters on)" }),
+		).toBeVisible();
 		const [first, second] = deckOrder.users;
 		const deck = page.getByRole("group", { name: /Suggested profile/ });
 		const onTop = (u: { first_name: string }) =>
@@ -110,9 +123,11 @@ test.describe("discover", () => {
 			},
 		] as const;
 		for (const sort of sorts) {
+			await openTuning(page);
 			const result = await browseResponse(page, "discover", () =>
 				page.getByLabel("Sort by").selectOption({ label: sort.label }),
 			);
+			await closeTuning(page);
 			const values = result.users.map((u) => sort.value(u));
 			expect(isSorted(values, sort.direction), `${sort.label}: ${values.join(", ")}`).toBe(true);
 			expect(new Set(values).size, `${sort.label} has something to sort`).toBeGreaterThan(1);
@@ -120,6 +135,7 @@ test.describe("discover", () => {
 				cardTitle(result.users[0]),
 			);
 		}
+		await openTuning(page);
 		const reversed = await browseResponse(page, "discover", () =>
 			page.getByLabel("Order").selectOption({ label: "Ascending" }),
 		);
@@ -138,7 +154,7 @@ test.describe("discover", () => {
 		const me = await newUser({ photo: true });
 		const page = await session(me);
 		const all = await discoverGrid(page);
-		await page.getByText("Filters", { exact: true }).click();
+		await openTuning(page);
 		await page.getByLabel("Minimum age").fill("25");
 		await page.getByLabel("Maximum age").fill("40");
 		await page.getByLabel("Minimum fame").fill("0.5");

@@ -18,7 +18,7 @@ import { UserCard } from "./user-card";
 		@if (pager().items().length) {
 			<ul class="grid">
 				@for (user of pager().items(); track user.id) {
-					<li><app-user-card [user]="user" [eager]="$index < 8" /></li>
+					<li><app-user-card [user]="user" [eager]="$index < 8" [dealOrder]="$index % 12" /></li>
 				}
 			</ul>
 		} @else if (!pager().loading() && !pager().error()) {
@@ -46,15 +46,17 @@ import { UserCard } from "./user-card";
 		.grid {
 			display: grid;
 			grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
-			gap: var(--space-4);
+			/* Room between the prints so their angles never touch. */
+			gap: var(--space-6) var(--space-5);
+			padding-block: var(--space-2);
 			margin: 0;
-			padding: 0;
+			padding-inline: 0;
 			list-style: none;
 		}
 		@media (width < 30rem) {
 			.grid {
 				grid-template-columns: repeat(2, minmax(0, 1fr));
-				gap: var(--space-2);
+				gap: var(--space-5) var(--space-3);
 			}
 		}
 		.more {
