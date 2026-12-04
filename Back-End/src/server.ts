@@ -24,10 +24,10 @@ import helmet from "helmet";
 import multer from "multer";
 import pino, { stdTimeFunctions } from "pino";
 import pinoHttp from "pino-http";
-import swaggerJSDoc from "swagger-jsdoc";
 import swaggerUi from "swagger-ui-express";
 import passport from "./auth/passport.config";
 import { pool } from "./database";
+import openApiSpec from "./generated/openapi.json" with { type: "json" };
 
 const logger = pino({
 	name: "matcha-server",
@@ -170,38 +170,13 @@ if (env.NODE_ENV !== "test") {
 	logger.info("Test environment detected: skipping DB connect check and auto-seeding");
 }
 
-// Swagger Configuration
-const swaggerOptions = {
-	definition: {
-		openapi: "3.0.0",
-		info: {
-			title: "Matcha Dating App API",
-			version: "1.0.0",
-			description: "A comprehensive dating app API with location-based matching",
-		},
-		servers: [
-			{
-				url: env.API_URL,
-				description: "Development server",
-			},
-		],
-		components: {
-			securitySchemes: {
-				bearerAuth: {
-					type: "http",
-					scheme: "bearer",
-					bearerFormat: "JWT",
-				},
-			},
-		},
-	},
-	apis: ["./src/routes/*.js", "./src/controllers/*.js"], // Path to the API files
-};
-
-const swaggerSpec = swaggerJSDoc(swaggerOptions);
-
 // Swagger UI
-app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+// The spec bundled from api-schema/ by `npm run generate`, served with the configured API URL.
+app.use(
+	"/api-docs",
+	swaggerUi.serve,
+	swaggerUi.setup({ ...openApiSpec, servers: [{ url: env.API_URL }] }),
+);
 
 //HEALTH
 app.get("/health", (_req, res) => {

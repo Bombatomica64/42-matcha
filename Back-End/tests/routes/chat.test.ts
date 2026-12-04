@@ -69,10 +69,7 @@ describe("Chat Routes", () => {
 		// Create a chat room
 		const chatRoomResult = await testQuery(
 			"INSERT INTO chat_rooms (user1_id, user2_id) VALUES ($1, $2) RETURNING id",
-			[
-				authUser1.userId < authUser2.userId ? authUser1.userId : authUser2.userId,
-				authUser1.userId < authUser2.userId ? authUser2.userId : authUser1.userId,
-			],
+			[authUser1.userId, authUser2.userId].sort(),
 		);
 		chatRoomId = chatRoomResult.rows[0].id;
 		// Chat is only usable between connected users: a match (from two likes).

@@ -14,7 +14,6 @@ export class UserIdentityRepository extends BaseRepository<UserIdentity> {
 		});
 	}
 
-
 	async listForUser(
 		userId: string,
 	): Promise<Array<UserIdentity & { provider_key: string; provider_name: string }>> {

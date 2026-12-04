@@ -77,6 +77,6 @@ export function generateTokenPair(user: TokenSubject): {
 
 export function refreshAccessToken(refreshToken: string): string | null {
 	const payload = verifyJwt(refreshToken);
-	if (!payload || payload.type !== "refresh") return null;
+	if (payload?.type !== "refresh") return null;
 	return signJwt({ userId: payload.userId, username: payload.username, type: "access" });
 }

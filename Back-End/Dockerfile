@@ -1,4 +1,4 @@
-FROM node:latest AS build
+FROM node:24 AS build
 
 WORKDIR /app
 
@@ -15,7 +15,7 @@ COPY src/ ./src/
 # Build the application
 RUN npm run build
 
-FROM node:lts-alpine AS production
+FROM node:24-alpine AS production
 
 WORKDIR /app
 
@@ -24,7 +24,7 @@ COPY --from=build /app/dist ./dist
 COPY --from=build /app/package*.json ./
 
 # Install only production dependencies
-RUN npm ci --only=production && npm cache clean --force
+RUN npm ci --omit=dev && npm cache clean --force
 
 HEALTHCHECK --interval=30s --timeout=30s --start-period=5s --retries=3 \
   CMD wget --no-verbose --tries=1 --spider http://localhost:3000/health || exit 1

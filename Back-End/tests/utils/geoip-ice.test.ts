@@ -27,12 +27,16 @@ describe("isPrivateIp", () => {
 		expect(isPrivateIp(ip)).toBe(true);
 	});
 
-	it.each(["8.8.8.8", "172.32.0.1", "100.128.0.1", "151.5.1.1", "2001:4860:4860::8888", "::ffff:8.8.4.4"])(
-		"treats %s as public",
-		(ip) => {
-			expect(isPrivateIp(ip)).toBe(false);
-		},
-	);
+	it.each([
+		"8.8.8.8",
+		"172.32.0.1",
+		"100.128.0.1",
+		"151.5.1.1",
+		"2001:4860:4860::8888",
+		"::ffff:8.8.4.4",
+	])("treats %s as public", (ip) => {
+		expect(isPrivateIp(ip)).toBe(false);
+	});
 });
 
 describe("locateIp", () => {
@@ -64,7 +68,10 @@ describe("locateIp", () => {
 		const fetch = reply({ status: "success", lat: 45.46, lon: 9.19 });
 		vi.stubGlobal("fetch", fetch);
 		expect(await locateIp("::ffff:151.5.1.1")).toEqual({ latitude: 45.46, longitude: 9.19 });
-		expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/json/151.5.1.1?"), expect.anything());
+		expect(fetch).toHaveBeenCalledWith(
+			expect.stringContaining("/json/151.5.1.1?"),
+			expect.anything(),
+		);
 	});
 
 	it.each([
@@ -92,20 +99,39 @@ describe("ICE servers", () => {
 	});
 
 	it("uses public STUN when nothing valid is configured", () => {
-		for (const raw of [undefined, "", "  ", "not json", "{}", "[]", '[{"urls":"http://x"}]', "[null]"]) {
+		for (const raw of [
+			undefined,
+			"",
+			"  ",
+			"not json",
+			"{}",
+			"[]",
+			'[{"urls":"http://x"}]',
+			"[null]",
+		]) {
 			expect(parseIceServers(raw)).toEqual(DEFAULT_ICE_SERVERS);
 		}
-		expect(parseIceServers('[{"urls":"turn:t.example.com","username":7}]')).toEqual(DEFAULT_ICE_SERVERS);
-		expect(parseIceServers('[{"urls":"turn:t.example.com","credential":7}]')).toEqual(DEFAULT_ICE_SERVERS);
+		expect(parseIceServers('[{"urls":"turn:t.example.com","username":7}]')).toEqual(
+			DEFAULT_ICE_SERVERS,
+		);
+		expect(parseIceServers('[{"urls":"turn:t.example.com","credential":7}]')).toEqual(
+			DEFAULT_ICE_SERVERS,
+		);
 		expect(parseIceServers('[{"urls":[]}]')).toEqual(DEFAULT_ICE_SERVERS);
 		// One bad entry discards the whole list rather than half-configuring the browser.
-		expect(parseIceServers('[{"urls":"stun:a.example.com"},{"urls":"ftp:b"}]')).toEqual(DEFAULT_ICE_SERVERS);
+		expect(parseIceServers('[{"urls":"stun:a.example.com"},{"urls":"ftp:b"}]')).toEqual(
+			DEFAULT_ICE_SERVERS,
+		);
 	});
 
 	it("passes valid STUN and TURN entries through, credentials included", () => {
 		const servers = [
 			{ urls: "stun:stun.example.com:3478" },
-			{ urls: ["turn:turn.example.com:3478", "turns:turn.example.com:5349"], username: "u", credential: "p" },
+			{
+				urls: ["turn:turn.example.com:3478", "turns:turn.example.com:5349"],
+				username: "u",
+				credential: "p",
+			},
 		];
 		expect(parseIceServers(JSON.stringify(servers))).toEqual(servers);
 	});

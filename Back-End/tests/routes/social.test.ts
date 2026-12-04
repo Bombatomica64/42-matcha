@@ -200,10 +200,16 @@ describe("Social features", () => {
 			expect(await countNotificationsAfterQueueDrains(bob.id, "LIKE", alice.id)).toBe(0);
 			const relation = (await view(bob, alice).expect(200)).body.user.relation;
 			expect(relation.likes_me).toBe(false);
-			const counters = await testQuery("SELECT likes_received_count AS n FROM users WHERE id = $1", [bob.id]);
+			const counters = await testQuery(
+				"SELECT likes_received_count AS n FROM users WHERE id = $1",
+				[bob.id],
+			);
 			expect(counters.rows[0].n).toBe(0);
 
-			const undo = await request(app).delete(`/users/${bob.id}/pass`).set(bearer(alice)).expect(200);
+			const undo = await request(app)
+				.delete(`/users/${bob.id}/pass`)
+				.set(bearer(alice))
+				.expect(200);
 			expect(undo.body).toEqual({ passed: false });
 			expect(await discoverIds(alice)).toContain(bob.id);
 		});

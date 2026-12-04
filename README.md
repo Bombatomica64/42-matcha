@@ -49,7 +49,7 @@ docker compose up -d db redis
 npm --prefix Back-End ci && npm --prefix Back-End run dev
 
 # Web client on :4200, talking to http://localhost:3000
-npm --prefix Front-End ci --legacy-peer-deps && npm --prefix Front-End start   # development config, API at http://localhost:3000
+npm --prefix Front-End ci && npm --prefix Front-End start   # development config, API at http://localhost:3000
 ```
 
 ## Tests
@@ -86,7 +86,7 @@ starts everything it needs: a docker stack (Postgres seeded with the 500 demo pr
 Mailpit), the API with `npm run dev` and the web client with `ng serve --configuration=e2e`.
 
 ```bash
-npm --prefix Back-End ci && npm --prefix Front-End ci --legacy-peer-deps && npm --prefix e2e ci
+npm --prefix Back-End ci && npm --prefix Front-End ci && npm --prefix e2e ci
 npx --prefix e2e playwright install --with-deps chromium firefox   # once per machine
 npm --prefix e2e test                   # all three projects
 npm --prefix e2e test -- --project=firefox tests/chat.spec.ts

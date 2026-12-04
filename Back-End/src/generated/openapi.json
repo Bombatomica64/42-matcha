@@ -1,0 +1,3782 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Matcha Dating App API",
+    "version": "1.0.0",
+    "description": "API for the Matcha dating application",
+    "license": {
+      "name": "MIT License",
+      "url": "https://opensource.org/license/mit/"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://127.0.0.1/api",
+      "description": "Development server"
+    }
+  ],
+  "paths": {
+    "/auth/register": {
+      "post": {
+        "summary": "Register a new user",
+        "tags": [
+          "Authentication"
+        ],
+        "security": [],
+        "operationId": "userRegister",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "User registered successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "summary": "User login",
+        "operationId": "userLogin",
+        "tags": [
+          "Authentication"
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "User logged in successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "summary": "User logout",
+        "operationId": "userLogout",
+        "tags": [
+          "Authentication"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "User logged out successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogoutResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/verifyEmail": {
+      "get": {
+        "summary": "Verify user email",
+        "operationId": "userverifyEmail",
+        "tags": [
+          "Authentication"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Email verified successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/verifyEmailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/resetPassword": {
+      "post": {
+        "summary": "Reset user password",
+        "operationId": "userResetPassword",
+        "tags": [
+          "Authentication"
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPasswordRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Password reset successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResetPasswordResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/identities": {
+      "get": {
+        "summary": "List linked external identities for current user",
+        "operationId": "listIdentities",
+        "tags": [
+          "Authentication"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of linked identities",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentitiesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/profile": {
+      "get": {
+        "summary": "The caller's own profile (Self)",
+        "tags": [
+          "User"
+        ],
+        "operationId": "getUserProfile",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The caller's profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelfResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "put": {
+        "summary": "Replace the editable profile fields",
+        "description": "Every field of UserProfilePatchRequest is required except `location`.",
+        "tags": [
+          "User"
+        ],
+        "operationId": "updateUserProfile",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserProfilePatchRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelfResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "patch": {
+        "summary": "Update some profile fields",
+        "description": "Any subset of the editable fields. A location sets `location_manual = true`.\n`fame_rating`, counters and any other field are rejected with 400 VALIDATION_ERROR.\nA new email already used by someone else is 400 EMAIL_TAKEN.\n",
+        "tags": [
+          "User"
+        ],
+        "operationId": "patchUserProfile",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserProfilePatchRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelfResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/users/search": {
+      "get": {
+        "summary": "Search profiles",
+        "description": "Same parameters and shape as discover, plus `lat`, `lng` and `radius`, which set the\nlocation criterion and replace the caller's position as the origin of `distance_km`.\nSearch includes users I liked, and still excludes blocked users and myself.\n",
+        "tags": [
+          "User",
+          "Discovery"
+        ],
+        "operationId": "searchUsers",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PageParam"
+          },
+          {
+            "$ref": "#/components/parameters/LimitParam"
+          },
+          {
+            "$ref": "#/components/parameters/Sort"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          },
+          {
+            "$ref": "#/components/parameters/AgeMin"
+          },
+          {
+            "$ref": "#/components/parameters/AgeMax"
+          },
+          {
+            "$ref": "#/components/parameters/MaxDistance"
+          },
+          {
+            "$ref": "#/components/parameters/MinFame"
+          },
+          {
+            "$ref": "#/components/parameters/MaxFame"
+          },
+          {
+            "$ref": "#/components/parameters/MinCommonTags"
+          },
+          {
+            "$ref": "#/components/parameters/Tags"
+          },
+          {
+            "name": "lat",
+            "in": "query",
+            "description": "Latitude of the search origin (with lng)",
+            "schema": {
+              "type": "number",
+              "minimum": -90,
+              "maximum": 90
+            }
+          },
+          {
+            "name": "lng",
+            "in": "query",
+            "description": "Longitude of the search origin (with lat)",
+            "schema": {
+              "type": "number",
+              "minimum": -180,
+              "maximum": 180
+            }
+          },
+          {
+            "name": "radius",
+            "in": "query",
+            "description": "Maximum distance in km from the origin",
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/UserPage"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/users/discover": {
+      "get": {
+        "summary": "Suggested profiles",
+        "description": "Users compatible in both directions (my orientation accepts their gender and theirs\naccepts mine; no orientation counts as bisexual), excluding blocked users (either\ndirection), users I already liked, and myself. The default `score` sort puts users within\n50 km first, then ranks by distance, common tags and fame. An empty result is 200 with\n`data: []`.\n",
+        "tags": [
+          "User",
+          "Discovery"
+        ],
+        "operationId": "discoverUsers",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PageParam"
+          },
+          {
+            "$ref": "#/components/parameters/LimitParam"
+          },
+          {
+            "$ref": "#/components/parameters/Sort"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          },
+          {
+            "$ref": "#/components/parameters/AgeMin"
+          },
+          {
+            "$ref": "#/components/parameters/AgeMax"
+          },
+          {
+            "$ref": "#/components/parameters/MaxDistance"
+          },
+          {
+            "$ref": "#/components/parameters/MinFame"
+          },
+          {
+            "$ref": "#/components/parameters/MaxFame"
+          },
+          {
+            "$ref": "#/components/parameters/MinCommonTags"
+          },
+          {
+            "$ref": "#/components/parameters/Tags"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/UserPage"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/photos": {
+      "get": {
+        "summary": "Get user photos",
+        "tags": [
+          "User",
+          "Photos"
+        ],
+        "operationId": "getUserPhotos",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "User photos retrieved successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Upload a new photo",
+        "tags": [
+          "User",
+          "Photos"
+        ],
+        "operationId": "uploadUserPhoto",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoUploadRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Photo uploaded successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/photos/{photoId}": {
+      "get": {
+        "summary": "Get user photo by ID",
+        "tags": [
+          "User",
+          "Photos"
+        ],
+        "operationId": "getUserPhotoById",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "photoId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the photo to retrieve",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The unique identifier of the photo"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "User photo retrieved successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Photo not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete user photo",
+        "description": "Delete a specific photo.\n\n**Authorization:**\n- Users can only delete their own photos\n- Admins can delete any photo\n- Returns 403 if user tries to delete another user's photo\n",
+        "tags": [
+          "User",
+          "Photos"
+        ],
+        "operationId": "deleteUserPhoto",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "photoId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the photo to delete",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The unique identifier of the photo"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Photo deleted successfully"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "Forbidden",
+                  "message": "You can only delete your own photos",
+                  "code": "INSUFFICIENT_PERMISSIONS"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Photo not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/photos/{photoId}/main": {
+      "post": {
+        "summary": "Set a photo as the main profile photo",
+        "tags": [
+          "User",
+          "Photos"
+        ],
+        "operationId": "setMainPhoto",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "photoId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the photo to set as main",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The unique identifier of the photo"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Main photo set successfully"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "Forbidden",
+                  "message": "You can only set your own photos as main",
+                  "code": "INSUFFICIENT_PERMISSIONS"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Photo not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/me/visitors": {
+      "get": {
+        "summary": "Who viewed my profile",
+        "description": "One row per visitor (their latest visit), newest first.",
+        "tags": [
+          "User"
+        ],
+        "operationId": "getMyVisitors",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PageParam"
+          },
+          {
+            "$ref": "#/components/parameters/LimitParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Visitors",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta",
+                    "links"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Visitor"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/PaginationMeta"
+                    },
+                    "links": {
+                      "$ref": "#/components/schemas/PaginationLinks"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/users/me/likers": {
+      "get": {
+        "summary": "Who liked me",
+        "tags": [
+          "User"
+        ],
+        "operationId": "getMyLikers",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PageParam"
+          },
+          {
+            "$ref": "#/components/parameters/LimitParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Likers, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta",
+                    "links"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Liker"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/PaginationMeta"
+                    },
+                    "links": {
+                      "$ref": "#/components/schemas/PaginationLinks"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/users/me/matches": {
+      "get": {
+        "summary": "My connections",
+        "tags": [
+          "User"
+        ],
+        "operationId": "getMyMatches",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PageParam"
+          },
+          {
+            "$ref": "#/components/parameters/LimitParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Connections, newest first, with their chat room",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta",
+                    "links"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/MatchEntry"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/PaginationMeta"
+                    },
+                    "links": {
+                      "$ref": "#/components/schemas/PaginationLinks"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/users/{id}": {
+      "get": {
+        "summary": "Another user's profile, with the caller's relation to them",
+        "description": "Records a profile view and notifies PROFILE_VIEW, unless either user blocked the other.\n404 when the user does not exist or blocked the caller.\n",
+        "tags": [
+          "User"
+        ],
+        "operationId": "getUserById",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/UserId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "user"
+                  ],
+                  "properties": {
+                    "user": {
+                      "$ref": "#/components/schemas/UserWithRelation"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/users/{id}/like": {
+      "post": {
+        "summary": "Like a user",
+        "description": "Idempotent. Notifies LIKE, or MATCH to both users when the like makes them connected\n(which also creates or keeps their chat room).\n",
+        "tags": [
+          "User",
+          "Interactions"
+        ],
+        "operationId": "likeUser",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/UserId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Liked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LikeResponse"
+                },
+                "example": {
+                  "liked": true,
+                  "connected": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Liking yourself",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "NO_PROFILE_PICTURE (the caller has no main photo) or BLOCKED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Take a like back",
+        "description": "Removes the like and any match, which also disables the chat. Notifies UNLIKE to the\nother user when they were connected.\n",
+        "tags": [
+          "User",
+          "Interactions"
+        ],
+        "operationId": "unlikeUser",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/UserId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Unliked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LikeResponse"
+                },
+                "example": {
+                  "liked": false,
+                  "connected": false
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/users/{id}/pass": {
+      "post": {
+        "summary": "Pass on a user (swipe left)",
+        "description": "Hides the user from the caller's discover suggestions until undone. Nobody is notified\nand no counter changes. A like that already exists is kept. Idempotent.\n",
+        "tags": [
+          "User",
+          "Interactions"
+        ],
+        "operationId": "passUser",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/UserId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Passed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PassResponse"
+                },
+                "example": {
+                  "passed": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Passing on yourself",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Undo a pass",
+        "description": "The user can be suggested again. A like is left alone.",
+        "tags": [
+          "User",
+          "Interactions"
+        ],
+        "operationId": "unpassUser",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/UserId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pass undone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PassResponse"
+                },
+                "example": {
+                  "passed": false
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/users/{id}/block": {
+      "post": {
+        "summary": "Block a user",
+        "description": "Removes likes and the match in both directions. A blocked user disappears from discover\nand search, cannot chat, and causes no notifications.\n",
+        "tags": [
+          "User",
+          "Interactions"
+        ],
+        "operationId": "blockUser",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/UserId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Blocked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockResponse"
+                },
+                "example": {
+                  "blocked": true
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Unblock a user",
+        "tags": [
+          "User",
+          "Interactions"
+        ],
+        "operationId": "unblockUser",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/UserId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Unblocked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockResponse"
+                },
+                "example": {
+                  "blocked": false
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/users/{id}/report": {
+      "post": {
+        "summary": "Report a fake account",
+        "description": "Idempotent per pair. The first report is 201, a repeat is 200.",
+        "tags": [
+          "User",
+          "Interactions"
+        ],
+        "operationId": "reportUser",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/UserId"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 255
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Already reported",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Reported",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/hashtags": {
+      "get": {
+        "summary": "Every tag, paginated",
+        "operationId": "getAllHashtags",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PageParam"
+          },
+          {
+            "$ref": "#/components/parameters/LimitParam"
+          },
+          {
+            "$ref": "#/components/parameters/SortParam"
+          },
+          {
+            "$ref": "#/components/parameters/OrderParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of tags",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta",
+                    "links"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Hashtag"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/PaginationMeta"
+                    },
+                    "links": {
+                      "$ref": "#/components/schemas/PaginationLinks"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a tag if it is new, and attach it to the caller",
+        "operationId": "createAndAttachHashtag",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "example": "#Hiking"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The tag, now on the caller's profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagRef"
+                },
+                "example": {
+                  "id": 12,
+                  "name": "hiking"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_TAG",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/hashtags/search": {
+      "get": {
+        "summary": "Autocomplete tags by prefix",
+        "description": "Up to 10 tags starting with `q`, most used first. An empty `q` gives the most used tags.",
+        "operationId": "searchHashtags",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "example": "tra"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching tags",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "maxItems": 10,
+                  "items": {
+                    "$ref": "#/components/schemas/TagRef"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/hashtags/me": {
+      "get": {
+        "summary": "The caller's tags",
+        "operationId": "getMyHashtags",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tags on the caller's profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TagRef"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/hashtags/{id}": {
+      "post": {
+        "summary": "Attach an existing tag to the caller",
+        "operationId": "addHashtagToUser",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/HashtagId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Attached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "hashtag": {
+                      "$ref": "#/components/schemas/TagRef"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound-2"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Detach a tag from the caller",
+        "operationId": "removeHashtagFromUser",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/HashtagId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Detached (the tag itself stays)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound-2"
+          }
+        }
+      }
+    },
+    "/chat/user": {
+      "get": {
+        "summary": "The caller's usable chat rooms",
+        "description": "Rooms whose two users are connected (a match and no block), newest first.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "operationId": "getUserChats",
+        "responses": {
+          "200": {
+            "description": "A list of chat rooms for the user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ChatRoom"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "Unauthorized access",
+                  "message": "You must be logged in to access this resource"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "User not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "User not found",
+                  "message": "The specified user does not exist"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/chat/{id}": {
+      "get": {
+        "summary": "Get a specific chat room by ID",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "operationId": "getChatById",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the chat room",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The requested chat room",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatRoom"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "Unauthorized access",
+                  "message": "You must be logged in to access this resource"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN when the caller is not a member of the room, NOT_CONNECTED when the two\nusers are no longer connected (unliked or blocked). Chat needs a connection.\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Chat room not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "Chat room not found",
+                  "message": "The specified chat room does not exist",
+                  "code": "NOT_FOUND"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete a specific chat room",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "operationId": "deleteChatById",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the chat room",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Chat room deleted successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse"
+                },
+                "example": {
+                  "message": "Chat room deleted successfully"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Chat room not found"
+          }
+        }
+      }
+    },
+    "/chat/{id}/messages": {
+      "get": {
+        "summary": "Get all messages in a chat room",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "operationId": "getChatMessages",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the chat room",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/PageParam"
+          },
+          {
+            "$ref": "#/components/parameters/LimitParam"
+          },
+          {
+            "$ref": "#/components/parameters/SortParam"
+          },
+          {
+            "$ref": "#/components/parameters/OrderParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A list of messages in the chat room",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "Unauthorized access",
+                  "message": "You must be logged in to access this resource",
+                  "code": "UNAUTHORIZED"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN when the caller is not a member of the room, NOT_CONNECTED when the two\nusers are no longer connected (unliked or blocked). Chat needs a connection.\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Chat room not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "Chat room not found",
+                  "message": "The specified chat room does not exist",
+                  "code": "NOT_FOUND"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Send a text message",
+        "description": "Same rules as the Socket.IO `message` event: only between connected users. Stores the\nmessage, pushes `newMessage` to the room and notifies MESSAGE to the recipient.\n",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "operationId": "sendChatMessage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "content"
+                ],
+                "properties": {
+                  "content": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The stored message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatMessage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Empty or too long message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN when the caller is not a member of the room, NOT_CONNECTED when the two\nusers are no longer connected (unliked or blocked). Chat needs a connection.\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Chat room not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/notifications": {
+      "get": {
+        "summary": "List notifications (paginated)",
+        "description": "Returns paginated notifications for the current user ordered by creation date descending.",
+        "operationId": "listNotifications",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PageParam"
+          },
+          {
+            "$ref": "#/components/parameters/LimitParam"
+          },
+          {
+            "$ref": "#/components/parameters/SortParam"
+          },
+          {
+            "$ref": "#/components/parameters/OrderParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Notifications retrieved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        }
+      }
+    },
+    "/notifications/unread": {
+      "get": {
+        "summary": "Get unread notifications (first page)",
+        "description": "Returns unread notifications (page based). Same pagination parameters apply.",
+        "operationId": "listUnreadNotifications",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PageParam"
+          },
+          {
+            "$ref": "#/components/parameters/LimitParam"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Unread notifications retrieved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        }
+      }
+    },
+    "/notifications/unread-count": {
+      "get": {
+        "summary": "Get unread notifications count",
+        "operationId": "getUnreadNotificationsCount",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Unread count",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnreadCountResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        }
+      }
+    },
+    "/notifications/{id}/read": {
+      "patch": {
+        "summary": "Mark a notification as read",
+        "operationId": "markNotificationRead",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Notification marked as read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarkReadResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Notification not found"
+          }
+        }
+      }
+    },
+    "/notifications/mark-all-read": {
+      "post": {
+        "summary": "Mark all notifications as read",
+        "operationId": "markAllNotificationsRead",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "All notifications marked read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarkAllReadResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "registerRequest": {
+        "$ref": "#/components/schemas/RegisterRequest"
+      },
+      "registerResponse": {
+        "$ref": "#/components/schemas/RegisterResponse"
+      },
+      "loginRequest": {
+        "$ref": "#/components/schemas/LoginRequest"
+      },
+      "loginResponse": {
+        "$ref": "#/components/schemas/LoginResponse"
+      },
+      "logoutResponse": {
+        "$ref": "#/components/schemas/LogoutResponse"
+      },
+      "user": {
+        "$ref": "#/components/schemas/User"
+      },
+      "userProfilePatchRequest": {
+        "$ref": "#/components/schemas/UserProfilePatchRequest"
+      },
+      "LikeResponse": {
+        "type": "object",
+        "required": [
+          "liked",
+          "connected"
+        ],
+        "properties": {
+          "liked": {
+            "type": "boolean"
+          },
+          "connected": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Relation": {
+        "type": "object",
+        "required": [
+          "liked_by_me",
+          "likes_me",
+          "connected",
+          "blocked_by_me",
+          "reported_by_me"
+        ],
+        "properties": {
+          "liked_by_me": {
+            "type": "boolean"
+          },
+          "likes_me": {
+            "type": "boolean"
+          },
+          "connected": {
+            "type": "boolean",
+            "description": "Mutual likes and no block; chat is allowed"
+          },
+          "blocked_by_me": {
+            "type": "boolean"
+          },
+          "reported_by_me": {
+            "type": "boolean"
+          }
+        }
+      },
+      "UserSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "first_name",
+          "age",
+          "main_photo_url",
+          "fame_rating",
+          "online_status",
+          "last_seen"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "first_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "age": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "main_photo_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fame_rating": {
+            "type": "number"
+          },
+          "online_status": {
+            "type": "boolean"
+          },
+          "last_seen": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "photo": {
+        "$ref": "#/components/schemas/Photo"
+      },
+      "photoUploadRequest": {
+        "$ref": "#/components/schemas/PhotoUploadRequest"
+      },
+      "photoResponse": {
+        "$ref": "#/components/schemas/PhotoResponse"
+      },
+      "photoListResponse": {
+        "$ref": "#/components/schemas/PhotoListResponse"
+      },
+      "paginationQuery": {
+        "$ref": "#/components/schemas/PaginationQuery"
+      },
+      "paginationMeta": {
+        "$ref": "#/components/schemas/PaginationMeta"
+      },
+      "paginationLinks": {
+        "$ref": "#/components/schemas/PaginationLinks"
+      },
+      "paginatedResponse": {
+        "$ref": "#/components/schemas/PaginatedResponse"
+      },
+      "chatMessage": {
+        "$ref": "#/components/schemas/ChatMessage"
+      },
+      "chatRoom": {
+        "$ref": "#/components/schemas/ChatRoom"
+      },
+      "chatMessagesPaginatedResponse": {
+        "$ref": "#/components/schemas/ChatMessagesPaginatedResponse"
+      },
+      "hashtag": {
+        "$ref": "#/components/schemas/Hashtag"
+      },
+      "notification": {
+        "$ref": "#/components/schemas/Notification"
+      },
+      "notificationListResponse": {
+        "$ref": "#/components/schemas/NotificationListResponse"
+      },
+      "unreadCountResponse": {
+        "$ref": "#/components/schemas/UnreadCountResponse"
+      },
+      "markReadResponse": {
+        "$ref": "#/components/schemas/MarkReadResponse"
+      },
+      "markAllReadResponse": {
+        "$ref": "#/components/schemas/MarkAllReadResponse"
+      },
+      "RegisterRequest": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string",
+            "example": "lollo"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "example": "lollo@example.com"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "example": "securepassword123"
+          },
+          "first_name": {
+            "type": "string",
+            "example": "Lollo"
+          },
+          "last_name": {
+            "type": "string",
+            "example": "Smith"
+          },
+          "birth_date": {
+            "type": "string",
+            "format": "date",
+            "example": "1998-01-01"
+          },
+          "bio": {
+            "type": "string",
+            "example": "Hello, I'm Lollo! I love hiking and outdoor adventures."
+          },
+          "location": {
+            "type": "object",
+            "properties": {
+              "lat": {
+                "type": "number",
+                "format": "float",
+                "example": 40.7128
+              },
+              "lng": {
+                "type": "number",
+                "format": "float",
+                "example": -74.006
+              }
+            },
+            "example": {
+              "lat": 40.7128,
+              "lng": -74.006
+            }
+          },
+          "location_manual": {
+            "type": "boolean",
+            "example": false
+          },
+          "sexual_orientation": {
+            "type": "string",
+            "enum": [
+              "heterosexual",
+              "homosexual",
+              "bisexual"
+            ]
+          },
+          "gender": {
+            "type": "string",
+            "enum": [
+              "male",
+              "female",
+              "other"
+            ]
+          }
+        },
+        "required": [
+          "username",
+          "email",
+          "password",
+          "birth_date",
+          "gender",
+          "sexual_orientation",
+          "first_name",
+          "last_name",
+          "location"
+        ]
+      },
+      "RegisterResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "example": "User registered successfully"
+          },
+          "user_id": {
+            "type": "string",
+            "example": "1234567890abcdef"
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Error type",
+            "example": "Bad Request"
+          },
+          "message": {
+            "type": "string",
+            "description": "Human-readable error message",
+            "example": "The request could not be processed"
+          },
+          "code": {
+            "type": "string",
+            "description": "Application-specific error code",
+            "example": "VALIDATION_ERROR"
+          },
+          "details": {
+            "type": "object",
+            "description": "Additional error details",
+            "additionalProperties": true,
+            "example": {
+              "field": "email",
+              "issue": "Invalid email format"
+            }
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ]
+      },
+      "LoginRequest": {
+        "type": "object",
+        "properties": {
+          "email_or_username": {
+            "type": "string",
+            "format": "email",
+            "example": "lollo@example.com"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "example": "securepassword123"
+          }
+        },
+        "required": [
+          "email_or_username",
+          "password"
+        ]
+      },
+      "LoginResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "example": "Login successful"
+          },
+          "token": {
+            "type": "string",
+            "example": "eyJhbGciOi"
+          },
+          "user_id": {
+            "type": "string",
+            "example": "1234567890abcdef"
+          }
+        },
+        "required": [
+          "message",
+          "token",
+          "user_id"
+        ]
+      },
+      "LogoutResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "example": "User logged out successfully"
+          }
+        }
+      },
+      "verifyEmailResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "example": "Email verified successfully"
+          }
+        }
+      },
+      "ResetPasswordRequest": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "example": "lollo@example.com"
+          }
+        }
+      },
+      "ResetPasswordResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "example": "Email sent with password reset instructions"
+          }
+        }
+      },
+      "Identity": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "provider_key": {
+            "type": "string",
+            "example": "google"
+          },
+          "provider_name": {
+            "type": "string",
+            "example": "Google"
+          },
+          "provider_user_id": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "IdentitiesResponse": {
+        "type": "object",
+        "properties": {
+          "identities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Identity"
+            }
+          }
+        }
+      },
+      "Photo": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "example": "550e8400-e29b-41d4-a716-446655440000"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid",
+            "example": "550e8400-e29b-41d4-a716-446655440001"
+          },
+          "filename": {
+            "type": "string",
+            "example": "photo_1.jpg",
+            "description": "Generated filename for storage"
+          },
+          "original_filename": {
+            "type": "string",
+            "example": "my_selfie.jpg",
+            "description": "Original filename uploaded by user"
+          },
+          "image_url": {
+            "type": "string",
+            "format": "uri",
+            "example": "/uploads/photos/550e8400-e29b-41d4-a716-446655440000.jpg",
+            "description": "Public URL to access the image"
+          },
+          "file_size": {
+            "type": "integer",
+            "example": 2048576,
+            "description": "File size in bytes"
+          },
+          "mime_type": {
+            "type": "string",
+            "enum": [
+              "image/jpeg",
+              "image/png",
+              "image/gif",
+              "image/webp"
+            ],
+            "example": "image/jpeg"
+          },
+          "is_main": {
+            "type": "boolean",
+            "example": false,
+            "description": "Whether this is the user's main profile photo"
+          },
+          "display_order": {
+            "type": "integer",
+            "example": 1,
+            "minimum": 0,
+            "description": "Order in which photos should be displayed"
+          },
+          "uploaded_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2024-01-15T10:30:00Z",
+            "description": "When the photo was uploaded"
+          }
+        },
+        "required": [
+          "id",
+          "user_id",
+          "filename",
+          "image_url",
+          "mime_type",
+          "is_main",
+          "display_order",
+          "uploaded_at"
+        ]
+      },
+      "User": {
+        "description": "PublicUser: any user other than the caller. Never contains email, password or tokens.\nThe caller's own profile (Self) adds `email`, `location_manual` and `has_profile_picture`.\n",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "description": "Self only"
+          },
+          "name": {
+            "type": "string",
+            "description": "The username"
+          },
+          "first_name": {
+            "type": "string"
+          },
+          "last_name": {
+            "type": "string"
+          },
+          "birth_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "age": {
+            "type": "integer"
+          },
+          "bio": {
+            "type": "string"
+          },
+          "gender": {
+            "type": "string",
+            "enum": [
+              "male",
+              "female",
+              "other"
+            ]
+          },
+          "sexual_orientation": {
+            "type": "string",
+            "enum": [
+              "heterosexual",
+              "homosexual",
+              "bisexual"
+            ]
+          },
+          "location": {
+            "description": "null when unknown",
+            "type": "object",
+            "properties": {
+              "latitude": {
+                "type": "number",
+                "format": "float"
+              },
+              "longitude": {
+                "type": "number",
+                "format": "float"
+              }
+            }
+          },
+          "distance_km": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "From the caller (or the search origin); null when a position is unknown"
+          },
+          "fame_rating": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 5,
+            "description": "Computed by the database, one decimal (see README)"
+          },
+          "online_status": {
+            "type": "boolean"
+          },
+          "last_seen": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "likes_received": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "views": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Distinct visitors"
+          },
+          "matches": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Photo"
+            }
+          },
+          "main_photo_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hashtags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "common_tags": {
+            "type": "integer",
+            "description": "Tags shared with the caller"
+          },
+          "location_manual": {
+            "type": "boolean",
+            "description": "Self only"
+          },
+          "has_profile_picture": {
+            "type": "boolean",
+            "description": "Self only"
+          }
+        }
+      },
+      "SelfResponse": {
+        "type": "object",
+        "required": [
+          "user"
+        ],
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/User"
+          }
+        }
+      },
+      "UserProfilePatchRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "first_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50
+          },
+          "last_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "bio": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "gender": {
+            "type": "string",
+            "enum": [
+              "male",
+              "female",
+              "other"
+            ]
+          },
+          "sexual_orientation": {
+            "type": "string",
+            "description": "\"other\" (no preference) is stored as bisexual",
+            "enum": [
+              "heterosexual",
+              "homosexual",
+              "bisexual",
+              "other"
+            ]
+          },
+          "birth_date": {
+            "type": "string",
+            "format": "date",
+            "description": "At least 18 years ago"
+          },
+          "location": {
+            "type": "object",
+            "required": [
+              "latitude",
+              "longitude"
+            ],
+            "properties": {
+              "latitude": {
+                "type": "number",
+                "minimum": -90,
+                "maximum": 90
+              },
+              "longitude": {
+                "type": "number",
+                "minimum": -180,
+                "maximum": 180
+              }
+            }
+          }
+        }
+      },
+      "PaginationMeta": {
+        "type": "object",
+        "properties": {
+          "total_items": {
+            "type": "integer",
+            "description": "Total number of items",
+            "example": 150
+          },
+          "total_pages": {
+            "type": "integer",
+            "description": "Total number of pages",
+            "example": 15
+          },
+          "current_page": {
+            "type": "integer",
+            "description": "Current page number",
+            "example": 3
+          },
+          "per_page": {
+            "type": "integer",
+            "description": "Items per page",
+            "example": 10
+          },
+          "has_previous": {
+            "type": "boolean",
+            "description": "Whether there's a previous page",
+            "example": true
+          },
+          "has_next": {
+            "type": "boolean",
+            "description": "Whether there's a next page",
+            "example": true
+          }
+        },
+        "required": [
+          "total_items",
+          "total_pages",
+          "current_page",
+          "per_page",
+          "has_previous",
+          "has_next"
+        ]
+      },
+      "PaginationLinks": {
+        "type": "object",
+        "properties": {
+          "first": {
+            "type": "string",
+            "format": "uri",
+            "description": "URL to first page",
+            "example": "/api/users?page=1&limit=10"
+          },
+          "last": {
+            "type": "string",
+            "format": "uri",
+            "description": "URL to last page",
+            "example": "/api/users?page=15&limit=10"
+          },
+          "previous": {
+            "type": "string",
+            "format": "uri",
+            "description": "URL to previous page (null if first page)",
+            "example": "/api/users?page=2&limit=10"
+          },
+          "next": {
+            "type": "string",
+            "format": "uri",
+            "description": "URL to next page (null if last page)",
+            "example": "/api/users?page=4&limit=10"
+          },
+          "self": {
+            "type": "string",
+            "format": "uri",
+            "description": "URL to current page",
+            "example": "/api/users?page=3&limit=10"
+          }
+        },
+        "required": [
+          "first",
+          "last",
+          "self"
+        ]
+      },
+      "PhotoListResponse": {
+        "type": "object",
+        "properties": {
+          "photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Photo"
+            },
+            "maxItems": 5,
+            "description": "User's photos ordered by display_order"
+          },
+          "total": {
+            "type": "integer",
+            "example": 3,
+            "minimum": 0,
+            "maximum": 5,
+            "description": "Total number of photos for this user"
+          }
+        },
+        "required": [
+          "photos",
+          "total"
+        ]
+      },
+      "PhotoUploadRequest": {
+        "type": "object",
+        "properties": {
+          "photo": {
+            "type": "string",
+            "format": "binary",
+            "description": "Photo file (JPEG, PNG, WebP, GIF max 5MB)"
+          },
+          "is_main": {
+            "type": "boolean",
+            "default": false,
+            "description": "Set as main profile photo"
+          },
+          "display_order": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0,
+            "description": "Display order (0 = first)"
+          }
+        },
+        "required": [
+          "photo"
+        ]
+      },
+      "PhotoResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "example": "Photo uploaded successfully"
+          },
+          "photo": {
+            "$ref": "#/components/schemas/Photo"
+          }
+        },
+        "required": [
+          "message",
+          "photo"
+        ]
+      },
+      "Visitor": {
+        "type": "object",
+        "required": [
+          "user",
+          "viewed_at"
+        ],
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/UserSummary"
+          },
+          "viewed_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Liker": {
+        "type": "object",
+        "required": [
+          "user",
+          "liked_at",
+          "connected"
+        ],
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/UserSummary"
+          },
+          "liked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "connected": {
+            "type": "boolean"
+          }
+        }
+      },
+      "MatchEntry": {
+        "type": "object",
+        "required": [
+          "user",
+          "matched_at",
+          "chat_room_id"
+        ],
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/UserSummary"
+          },
+          "matched_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "chat_room_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "UserWithRelation": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/User"
+          },
+          {
+            "type": "object",
+            "required": [
+              "relation"
+            ],
+            "properties": {
+              "relation": {
+                "$ref": "#/components/schemas/Relation"
+              }
+            }
+          }
+        ]
+      },
+      "PassResponse": {
+        "type": "object",
+        "required": [
+          "passed"
+        ],
+        "properties": {
+          "passed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "BlockResponse": {
+        "type": "object",
+        "required": [
+          "blocked"
+        ],
+        "properties": {
+          "blocked": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ReportResponse": {
+        "type": "object",
+        "required": [
+          "reported"
+        ],
+        "properties": {
+          "reported": {
+            "type": "boolean",
+            "const": true
+          }
+        }
+      },
+      "Hashtag": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string",
+            "description": "The name of the hashtag",
+            "example": "travel"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "TagRef": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string",
+            "example": "travel"
+          }
+        }
+      },
+      "SuccessResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "example": "Operation completed successfully"
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": true,
+            "example": {
+              "userId": "123e4567-e89b-12d3-a456-426614174000"
+            }
+          }
+        }
+      },
+      "smallUser": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "first_name": {
+            "type": "string"
+          },
+          "last_name": {
+            "type": "string"
+          },
+          "online_status": {
+            "type": "boolean"
+          },
+          "main_photo": {
+            "description": "null when the user has no profile picture",
+            "$ref": "#/components/schemas/Photo"
+          }
+        },
+        "required": [
+          "id",
+          "first_name",
+          "last_name",
+          "online_status"
+        ]
+      },
+      "ChatRoom": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "small_user1": {
+            "$ref": "#/components/schemas/smallUser"
+          },
+          "small_user2": {
+            "$ref": "#/components/schemas/smallUser"
+          },
+          "connected": {
+            "type": "boolean",
+            "description": "The pair is connected, so the room can be used"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "small_user1",
+          "small_user2",
+          "created_at"
+        ]
+      },
+      "PaginatedResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "description": "Array of items for current page",
+            "items": {
+              "type": "object"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PaginationMeta"
+          },
+          "links": {
+            "$ref": "#/components/schemas/PaginationLinks"
+          }
+        },
+        "required": [
+          "data",
+          "meta",
+          "links"
+        ]
+      },
+      "ChatMessage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "chat_room_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sender_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "message_type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "image",
+              "video",
+              "audio"
+            ]
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 1000,
+            "description": "Text content or caption for media messages"
+          },
+          "media_filename": {
+            "type": "string",
+            "description": "Original filename for media messages"
+          },
+          "media_file_path": {
+            "type": "string",
+            "description": "Storage path for media files"
+          },
+          "media_file_size": {
+            "type": "integer",
+            "description": "File size in bytes"
+          },
+          "media_mime_type": {
+            "type": "string",
+            "description": "MIME type for media files"
+          },
+          "media_duration": {
+            "type": "integer",
+            "description": "Duration in seconds for audio/video"
+          },
+          "thumbnail_path": {
+            "type": "string",
+            "description": "Thumbnail path for videos"
+          },
+          "read_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "chat_room_id",
+          "sender_id",
+          "message_type",
+          "created_at"
+        ]
+      },
+      "NotificationActor": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "main_photo_url"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "description": "The actor's username"
+          },
+          "main_photo_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "NotificationType": {
+        "type": "string",
+        "enum": [
+          "LIKE",
+          "PROFILE_VIEW",
+          "MATCH",
+          "UNLIKE",
+          "MESSAGE"
+        ],
+        "description": "LIKE: someone liked you. PROFILE_VIEW: someone viewed your profile. MATCH: a like made\nyou connected (sent to both). UNLIKE: a connected user took their like back. MESSAGE: a\nnew chat message. Nothing is created or listed when either user blocked the other.\n"
+      },
+      "Notification": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Recipient user id"
+          },
+          "actor_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "User who triggered the notification"
+          },
+          "actor": {
+            "description": "The user who triggered it (null if the account is gone)",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NotificationActor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": {
+            "$ref": "#/components/schemas/NotificationType"
+          },
+          "read_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "delivered_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "sent",
+              "failed"
+            ]
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "MATCH and MESSAGE carry `chat_room_id`; MESSAGE also `message_id`"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "user_id",
+          "actor",
+          "type",
+          "status",
+          "created_at"
+        ]
+      },
+      "NotificationListResponse": {
+        "type": "object",
+        "description": "Paginated list of notifications",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Notification"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PaginationMeta"
+          },
+          "links": {
+            "$ref": "#/components/schemas/PaginationLinks"
+          }
+        },
+        "required": [
+          "data",
+          "meta",
+          "links"
+        ]
+      },
+      "UnreadCountResponse": {
+        "type": "object",
+        "properties": {
+          "unread": {
+            "type": "integer",
+            "example": 3
+          }
+        },
+        "required": [
+          "unread"
+        ]
+      },
+      "MarkReadResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "read_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "read_at"
+        ]
+      },
+      "MarkAllReadResponse": {
+        "type": "object",
+        "properties": {
+          "updated": {
+            "type": "integer",
+            "description": "Number of notifications marked as read"
+          }
+        },
+        "required": [
+          "updated"
+        ]
+      },
+      "PaginationQuery": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1,
+            "description": "Page number (1-based)",
+            "example": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 10,
+            "description": "Number of items per page",
+            "example": 10
+          },
+          "sort": {
+            "type": "string",
+            "description": "Field to sort by",
+            "example": "created_at"
+          },
+          "order": {
+            "type": "string",
+            "enum": [
+              "asc",
+              "desc"
+            ],
+            "default": "desc",
+            "description": "Sort direction",
+            "example": "desc"
+          }
+        }
+      },
+      "ChatMessagesPaginatedResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatMessage"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PaginationMeta"
+          },
+          "links": {
+            "$ref": "#/components/schemas/PaginationLinks"
+          }
+        },
+        "required": [
+          "data",
+          "meta",
+          "links"
+        ]
+      }
+    },
+    "parameters": {
+      "pageParam": {
+        "$ref": "#/components/parameters/PageParam"
+      },
+      "limitParam": {
+        "$ref": "#/components/parameters/LimitParam"
+      },
+      "sortParam": {
+        "$ref": "#/components/parameters/SortParam"
+      },
+      "orderParam": {
+        "$ref": "#/components/parameters/OrderParam"
+      },
+      "PageParam": {
+        "name": "page",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
+        },
+        "description": "Page number (1-based)",
+        "example": 1
+      },
+      "LimitParam": {
+        "name": "limit",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 10
+        },
+        "description": "Number of items per page",
+        "example": 10
+      },
+      "Sort": {
+        "name": "sort",
+        "in": "query",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "score",
+            "age",
+            "distance",
+            "fame",
+            "tags"
+          ],
+          "default": "score"
+        }
+      },
+      "Order": {
+        "name": "order",
+        "in": "query",
+        "description": "Defaults to asc for distance and age, desc otherwise",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "asc",
+            "desc"
+          ]
+        }
+      },
+      "AgeMin": {
+        "name": "ageMin",
+        "in": "query",
+        "schema": {
+          "type": "integer",
+          "minimum": 18,
+          "maximum": 120
+        }
+      },
+      "AgeMax": {
+        "name": "ageMax",
+        "in": "query",
+        "schema": {
+          "type": "integer",
+          "minimum": 18,
+          "maximum": 120
+        }
+      },
+      "MaxDistance": {
+        "name": "maxDistance",
+        "in": "query",
+        "description": "Kilometres",
+        "schema": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100000
+        }
+      },
+      "MinFame": {
+        "name": "minFame",
+        "in": "query",
+        "schema": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 5
+        }
+      },
+      "MaxFame": {
+        "name": "maxFame",
+        "in": "query",
+        "schema": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 5
+        }
+      },
+      "MinCommonTags": {
+        "name": "minCommonTags",
+        "in": "query",
+        "schema": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "Tags": {
+        "name": "tags",
+        "in": "query",
+        "description": "Comma-separated tag names; a user matches with at least one of them",
+        "schema": {
+          "type": "string",
+          "example": "music,travel"
+        }
+      },
+      "UserId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "SortParam": {
+        "name": "sort",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string"
+        },
+        "description": "Field to sort by",
+        "example": "created_at"
+      },
+      "OrderParam": {
+        "name": "order",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "asc",
+            "desc"
+          ],
+          "default": "desc"
+        },
+        "description": "Sort direction",
+        "example": "desc"
+      },
+      "HashtagId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer"
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "JWT token containing user ID and role information.\n\n**Authorization Rules:**\n- **Admin**: Can perform any operation on any resource\n- **User**: Can only access/modify their own resources\n- **Guest**: Read-only access to public resources\n"
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "Missing or invalid access token",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "BadRequest": {
+        "description": "Invalid input",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "UserPage": {
+        "description": "A page of profiles (200 with an empty `data` when nothing matches)",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "data",
+                "meta",
+                "links"
+              ],
+              "properties": {
+                "data": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/User"
+                  }
+                },
+                "meta": {
+                  "$ref": "#/components/schemas/PaginationMeta"
+                },
+                "links": {
+                  "$ref": "#/components/schemas/PaginationLinks"
+                }
+              }
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "No such user (or the user blocked the caller)",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "TooManyRequests": {
+        "description": "Rate limited (30 actions per minute)",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "NotFound-2": {
+        "description": "No such tag (or not on the caller's profile)",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      }
+    }
+  }
+}

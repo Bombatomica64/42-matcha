@@ -30,4 +30,3 @@ export interface NotificationDTO {
 	metadata: Record<string, unknown> | null;
 	created_at: string;
 }
-
