@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "@jest/globals";
 import type { Express } from "express";
 import { Server } from "socket.io";
-import { io as connectClient, type Socket as ClientSocket } from "socket.io-client";
+import { type Socket as ClientSocket, io as connectClient } from "socket.io-client";
 import request from "supertest";
 import { server as appServer } from "../../src/server";
 import { CallRegistry } from "../../src/services/call.service";
