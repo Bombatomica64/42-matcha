@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component } from "@angular/core";
 @Component({
 	selector: "app-site-footer",
 	changeDetection: ChangeDetectionStrategy.OnPush,
+	host: { role: "contentinfo" },
 	template: `
 		<p>Matcha, a 42 school project, {{ year }}</p>
 		<p class="muted">Map data &copy; OpenStreetMap contributors</p>

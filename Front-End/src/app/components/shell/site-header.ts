@@ -30,6 +30,7 @@ const NAV: readonly NavItem[] = [
 	selector: "app-site-header",
 	imports: [RouterLink, RouterLinkActive, Brand, Icon, NotificationBell],
 	changeDetection: ChangeDetectionStrategy.OnPush,
+	host: { role: "banner" },
 	template: `
 		<div class="bar">
 			<a class="brand" [routerLink]="tokens.isLoggedIn() ? '/discover' : '/login'" aria-label="Matcha home">
