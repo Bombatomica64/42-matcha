@@ -161,11 +161,7 @@ export class AuthService {
 	async resetPassword(token: string, newPassword: string): Promise<boolean> {
 		const tokenHash = hashResetToken(token);
 		const owner = await this.userRepository.findOneBy({ password_reset_token: tokenHash });
-		if (
-			!owner ||
-			!owner.password_reset_expires_at ||
-			owner.password_reset_expires_at < new Date()
-		) {
+		if (!owner?.password_reset_expires_at || owner.password_reset_expires_at < new Date()) {
 			return false;
 		}
 		assertPasswordPolicy(newPassword, owner.username);
@@ -178,10 +174,10 @@ export class AuthService {
 
 	async refreshToken(refreshToken: string): Promise<{ accessToken: string } | null> {
 		const payload = verifyJwt(refreshToken);
-		if (!payload || payload.type !== "refresh") return null;
+		if (payload?.type !== "refresh") return null;
 
 		const user = await this.userRepository.findUserById(payload.userId);
-		if (!user || !user.activated) return null;
+		if (!user?.activated) return null;
 
 		const newAccessToken = refreshAccessToken(refreshToken);
 		return newAccessToken ? { accessToken: newAccessToken } : null;

@@ -17,6 +17,7 @@ import {
 	emitNotificationToUser,
 } from "../../src/sockets/notifications.socket";
 import { generateRefreshToken } from "../../src/utils/jwt";
+import { createTestApp } from "../helpers/app.helper";
 import { clearDatabase, closeTestPool, testQuery } from "../helpers/database.helper";
 import {
 	bearer,
@@ -26,7 +27,6 @@ import {
 	type SocialUser,
 	waitForNotification,
 } from "../helpers/social.helper";
-import { createTestApp } from "../helpers/app.helper";
 
 interface SocketError {
 	code: string;
@@ -54,7 +54,11 @@ function expectNoEvent(socket: ClientSocket, event: string, windowMs = 300): Pro
 	});
 }
 
-async function waitFor<T>(read: () => Promise<T>, done: (value: T) => boolean, timeoutMs = 3000): Promise<T> {
+async function waitFor<T>(
+	read: () => Promise<T>,
+	done: (value: T) => boolean,
+	timeoutMs = 3000,
+): Promise<T> {
 	const deadline = Date.now() + timeoutMs;
 	for (;;) {
 		const value = await read();
@@ -170,7 +174,14 @@ describe("Real-time: sockets, presence, chat and notifications", () => {
 			const online = nextEvent<{ userId: string; status: string }>(watcher, "userStatusUpdate");
 			const first = await connect(alice);
 			expect(await online).toEqual({ userId: alice.id, status: "online" });
-			expect((await waitFor(() => status(alice.id), (s) => s.online_status)).online_status).toBe(true);
+			expect(
+				(
+					await waitFor(
+						() => status(alice.id),
+						(s) => s.online_status,
+					)
+				).online_status,
+			).toBe(true);
 
 			// Every new socket announces "online" again; wait for that before closing the first.
 			const again = nextEvent<{ status: string }>(watcher, "userStatusUpdate");
@@ -186,7 +197,10 @@ describe("Real-time: sockets, presence, chat and notifications", () => {
 			);
 			second.disconnect();
 			expect(await offline).toMatchObject({ userId: alice.id, status: "offline" });
-			const after = await waitFor(() => status(alice.id), (s) => !s.online_status);
+			const after = await waitFor(
+				() => status(alice.id),
+				(s) => !s.online_status,
+			);
 			expect(after.online_status).toBe(false);
 			expect(after.last_seen).not.toBeNull();
 		});
@@ -211,7 +225,12 @@ describe("Real-time: sockets, presence, chat and notifications", () => {
 			expect((await missing).code).toBe("NOT_FOUND");
 
 			const roomId = await connectPair();
-			const carol = await makeUser({ username: "carol", gender: "female", at: ROME, withPhoto: true });
+			const carol = await makeUser({
+				username: "carol",
+				gender: "female",
+				at: ROME,
+				withPhoto: true,
+			});
 			const outsider = await connect(carol, "/chat");
 			const refused = nextEvent<SocketError>(outsider, "error");
 			outsider.emit("join", { roomId });
@@ -237,7 +256,9 @@ describe("Real-time: sockets, presence, chat and notifications", () => {
 			expect((await echo).id).toBe(message.id);
 			expect(await ack).toEqual({ id: message.id, chat_room_id: roomId });
 
-			const stored = await testQuery("SELECT content FROM chat_messages WHERE id = $1", [message.id]);
+			const stored = await testQuery("SELECT content FROM chat_messages WHERE id = $1", [
+				message.id,
+			]);
 			expect(stored.rows[0].content).toBe("ciao Bob");
 			expect(await waitForNotification(bob.id, "MESSAGE", alice.id)).not.toHaveLength(0);
 		});
@@ -253,7 +274,10 @@ describe("Real-time: sockets, presence, chat and notifications", () => {
 				media_mime_type: "image/png",
 			});
 			const { id } = await ack;
-			const stored = await testQuery("SELECT message_type, media_mime_type FROM chat_messages WHERE id = $1", [id]);
+			const stored = await testQuery(
+				"SELECT message_type, media_mime_type FROM chat_messages WHERE id = $1",
+				[id],
+			);
 			expect(stored.rows[0]).toEqual({ message_type: "image", media_mime_type: "image/png" });
 		});
 
@@ -264,12 +288,18 @@ describe("Real-time: sockets, presence, chat and notifications", () => {
 			[{ content: "   " }, /content is required/],
 			[{ message_type: "sticker", content: "hi" }, /message_type must be/],
 			[{ message_type: "image" }, /media_file_path and media_mime_type/],
-			[{ message_type: "video", media_file_path: "/a", media_mime_type: "image/png" }, /must start with video\//],
+			[
+				{ message_type: "video", media_file_path: "/a", media_mime_type: "image/png" },
+				/must start with video\//,
+			],
 		])("rejects an invalid message %#", async (payload, error) => {
 			const roomId = await connectPair();
 			const a = await connect(alice, "/chat");
 			const reply = nextEvent<SocketError>(a, "error");
-			const body = "content" in payload && payload.content === "no room" ? payload : { chat_room_id: roomId, ...payload };
+			const body =
+				"content" in payload && payload.content === "no room"
+					? payload
+					: { chat_room_id: roomId, ...payload };
 			a.emit("message", body);
 			const err = await reply;
 			expect(err.code).toBe("BAD_REQUEST");
@@ -328,7 +358,12 @@ describe("Real-time: sockets, presence, chat and notifications", () => {
 			expect(await joined).toEqual({ roomId });
 			expect(await invite).toEqual({ roomId, fromUserId: alice.id });
 
-			const carol = await makeUser({ username: "carol", gender: "female", at: ROME, withPhoto: true });
+			const carol = await makeUser({
+				username: "carol",
+				gender: "female",
+				at: ROME,
+				withPhoto: true,
+			});
 			const refused = nextEvent<SocketError>(a, "error");
 			a.emit("join:withUser", { userId: carol.id });
 			expect((await refused).code).toBe("NOT_CONNECTED");
@@ -360,7 +395,8 @@ describe("Real-time: sockets, presence, chat and notifications", () => {
 			await request(app).post(`/users/${bob.id}/like`).set(bearer(alice)).expect(200);
 			const [row] = await waitForNotification(bob.id, "LIKE", alice.id);
 			const read = async () =>
-				(await testQuery("SELECT delivered_at, read_at FROM notifications WHERE id = $1", [row.id])).rows[0];
+				(await testQuery("SELECT delivered_at, read_at FROM notifications WHERE id = $1", [row.id]))
+					.rows[0];
 
 			const intruder = await connect(alice);
 			intruder.emit("notification:markRead", { notificationId: row.id });

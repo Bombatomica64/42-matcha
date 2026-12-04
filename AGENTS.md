@@ -29,7 +29,7 @@ Front-End/src/app/
   components/             reusable pieces
   services/               HTTP, socket, token and cache services
 api-schema/               openapi.yaml + asyncapi.yaml; `npm run generate` refreshes the
-                          types in all three places
+                          types in all three places and the spec served at /api-docs
 ```
 
 A request travels route → controller → service → repository. Keep each layer to its own job.

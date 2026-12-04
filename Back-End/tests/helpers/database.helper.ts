@@ -164,8 +164,7 @@ export const createTestUserInDB = async (userData: {
 		const hashedPassword = await bcrypt.hash(userData.password, 10);
 
 		// Generate a UUID for the user
-		const { v4: uuidv4 } = await import("uuid");
-		const userId = uuidv4();
+		const userId = crypto.randomUUID();
 
 		// Insert the user with email verification already done
 		await client.query(

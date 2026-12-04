@@ -35,7 +35,7 @@ export async function authenticateSocket(socket: Socket, next: (err?: Error) => 
 		const token = handshakeToken(socket);
 		if (!token) return next(new Error("Authentication error: No token provided"));
 		const decoded = verifyJwt(token);
-		if (!decoded || decoded.type !== "access") {
+		if (decoded?.type !== "access") {
 			return next(new Error("Authentication error: Invalid token"));
 		}
 		const user = await userRepository.findUserById(decoded.userId);

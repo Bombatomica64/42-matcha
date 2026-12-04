@@ -55,7 +55,7 @@ export class ChatService {
 	/** The room of a connected pair (it is created with the match). */
 	public async getRoomWithUser(userId: string, peerId: string): Promise<ChatRoom> {
 		const room = await this.chatRoomRepository.findByUserIds(userId, peerId);
-		if (!room || !room.connected) {
+		if (!room?.connected) {
 			throw forbidden("You can only chat with users you are connected with", NOT_CONNECTED);
 		}
 		return room;

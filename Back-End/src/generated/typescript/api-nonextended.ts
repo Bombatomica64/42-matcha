@@ -129,7 +129,6 @@ export interface paths {
          * @description Any subset of the editable fields. A location sets `location_manual = true`.
          *     `fame_rating`, counters and any other field are rejected with 400 VALIDATION_ERROR.
          *     A new email already used by someone else is 400 EMAIL_TAKEN.
-         *
          */
         patch: operations["patchUserProfile"];
         trace?: never;
@@ -146,7 +145,6 @@ export interface paths {
          * @description Same parameters and shape as discover, plus `lat`, `lng` and `radius`, which set the
          *     location criterion and replace the caller's position as the origin of `distance_km`.
          *     Search includes users I liked, and still excludes blocked users and myself.
-         *
          */
         get: operations["searchUsers"];
         put?: never;
@@ -171,7 +169,6 @@ export interface paths {
          *     direction), users I already liked, and myself. The default `score` sort puts users within
          *     50 km first, then ranks by distance, common tags and fame. An empty result is 200 with
          *     `data: []`.
-         *
          */
         get: operations["discoverUsers"];
         put?: never;
@@ -219,7 +216,6 @@ export interface paths {
          *     - Users can only delete their own photos
          *     - Admins can delete any photo
          *     - Returns 403 if user tries to delete another user's photo
-         *
          */
         delete: operations["deleteUserPhoto"];
         options?: never;
@@ -309,7 +305,6 @@ export interface paths {
          * Another user's profile, with the caller's relation to them
          * @description Records a profile view and notifies PROFILE_VIEW, unless either user blocked the other.
          *     404 when the user does not exist or blocked the caller.
-         *
          */
         get: operations["getUserById"];
         put?: never;
@@ -333,14 +328,12 @@ export interface paths {
          * Like a user
          * @description Idempotent. Notifies LIKE, or MATCH to both users when the like makes them connected
          *     (which also creates or keeps their chat room).
-         *
          */
         post: operations["likeUser"];
         /**
          * Take a like back
          * @description Removes the like and any match, which also disables the chat. Notifies UNLIKE to the
          *     other user when they were connected.
-         *
          */
         delete: operations["unlikeUser"];
         options?: never;
@@ -361,7 +354,6 @@ export interface paths {
          * Pass on a user (swipe left)
          * @description Hides the user from the caller's discover suggestions until undone. Nobody is notified
          *     and no counter changes. A like that already exists is kept. Idempotent.
-         *
          */
         post: operations["passUser"];
         /**
@@ -387,7 +379,6 @@ export interface paths {
          * Block a user
          * @description Removes likes and the match in both directions. A blocked user disappears from discover
          *     and search, cannot chat, and causes no notifications.
-         *
          */
         post: operations["blockUser"];
         /** Unblock a user */
@@ -542,7 +533,6 @@ export interface paths {
          * Send a text message
          * @description Same rules as the Socket.IO `message` event: only between connected users. Stores the
          *     message, pushes `newMessage` to the room and notifies MESSAGE to the recipient.
-         *
          */
         post: operations["sendChatMessage"];
         delete?: never;
@@ -718,10 +708,12 @@ export interface components {
             birth_date: string;
             /** @example Hello, I'm Lollo! I love hiking and outdoor adventures. */
             bio?: string;
-            /** @example {
+            /**
+             * @example {
              *       "lat": 40.7128,
              *       "lng": -74.006
-             *     } */
+             *     }
+             */
             location: {
                 /**
                  * Format: float
@@ -882,9 +874,10 @@ export interface components {
              */
             uploaded_at: string;
         };
-        /** @description PublicUser: any user other than the caller. Never contains email, password or tokens.
+        /**
+         * @description PublicUser: any user other than the caller. Never contains email, password or tokens.
          *     The caller's own profile (Self) adds `email`, `location_manual` and `has_profile_picture`.
-         *      */
+         */
         User: {
             /** Format: uuid */
             id?: string;
@@ -1103,9 +1096,11 @@ export interface components {
         SuccessResponse: {
             /** @example Operation completed successfully */
             message?: string;
-            /** @example {
+            /**
+             * @example {
              *       "userId": "123e4567-e89b-12d3-a456-426614174000"
-             *     } */
+             *     }
+             */
             data?: {
                 [key: string]: unknown;
             };
@@ -1175,7 +1170,6 @@ export interface components {
          * @description LIKE: someone liked you. PROFILE_VIEW: someone viewed your profile. MATCH: a like made
          *     you connected (sent to both). UNLIKE: a connected user took their like back. MESSAGE: a
          *     new chat message. Nothing is created or listed when either user blocked the other.
-         *
          * @enum {string}
          */
         NotificationType: "LIKE" | "PROFILE_VIEW" | "MATCH" | "UNLIKE" | "MESSAGE";
@@ -1853,11 +1847,13 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /** @example {
+                    /**
+                     * @example {
                      *       "error": "Forbidden",
                      *       "message": "You can only delete your own photos",
                      *       "code": "INSUFFICIENT_PERMISSIONS"
-                     *     } */
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1906,11 +1902,13 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /** @example {
+                    /**
+                     * @example {
                      *       "error": "Forbidden",
                      *       "message": "You can only set your own photos as main",
                      *       "code": "INSUFFICIENT_PERMISSIONS"
-                     *     } */
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -2076,10 +2074,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /** @example {
+                    /**
+                     * @example {
                      *       "liked": true,
                      *       "connected": false
-                     *     } */
+                     *     }
+                     */
                     "application/json": components["schemas"]["LikeResponse"];
                 };
             };
@@ -2122,10 +2122,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /** @example {
+                    /**
+                     * @example {
                      *       "liked": false,
                      *       "connected": false
-                     *     } */
+                     *     }
+                     */
                     "application/json": components["schemas"]["LikeResponse"];
                 };
             };
@@ -2150,13 +2152,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /** @example {
+                    /**
+                     * @example {
                      *       "passed": true
-                     *     } */
+                     *     }
+                     */
                     "application/json": components["schemas"]["PassResponse"];
                 };
             };
-            /** @description Passing on yourself, or an invalid id */
+            /** @description Passing on yourself */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -2186,9 +2190,11 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /** @example {
+                    /**
+                     * @example {
                      *       "passed": false
-                     *     } */
+                     *     }
+                     */
                     "application/json": components["schemas"]["PassResponse"];
                 };
             };
@@ -2213,9 +2219,11 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /** @example {
+                    /**
+                     * @example {
                      *       "blocked": true
-                     *     } */
+                     *     }
+                     */
                     "application/json": components["schemas"]["BlockResponse"];
                 };
             };
@@ -2240,9 +2248,11 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /** @example {
+                    /**
+                     * @example {
                      *       "blocked": false
-                     *     } */
+                     *     }
+                     */
                     "application/json": components["schemas"]["BlockResponse"];
                 };
             };
@@ -2356,10 +2366,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /** @example {
+                    /**
+                     * @example {
                      *       "id": 12,
                      *       "name": "hiking"
-                     *     } */
+                     *     }
+                     */
                     "application/json": components["schemas"]["TagRef"];
                 };
             };
@@ -2494,10 +2506,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /** @example {
+                    /**
+                     * @example {
                      *       "error": "Unauthorized access",
                      *       "message": "You must be logged in to access this resource"
-                     *     } */
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -2507,10 +2521,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /** @example {
+                    /**
+                     * @example {
                      *       "error": "User not found",
                      *       "message": "The specified user does not exist"
-                     *     } */
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -2543,16 +2559,19 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /** @example {
+                    /**
+                     * @example {
                      *       "error": "Unauthorized access",
                      *       "message": "You must be logged in to access this resource"
-                     *     } */
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description FORBIDDEN when the caller is not a member of the room, NOT_CONNECTED when the two
+            /**
+             * @description FORBIDDEN when the caller is not a member of the room, NOT_CONNECTED when the two
              *     users are no longer connected (unliked or blocked). Chat needs a connection.
-             *      */
+             */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2567,11 +2586,13 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /** @example {
+                    /**
+                     * @example {
                      *       "error": "Chat room not found",
                      *       "message": "The specified chat room does not exist",
                      *       "code": "NOT_FOUND"
-                     *     } */
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -2595,9 +2616,11 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /** @example {
+                    /**
+                     * @example {
                      *       "message": "Chat room deleted successfully"
-                     *     } */
+                     *     }
+                     */
                     "application/json": components["schemas"]["SuccessResponse"];
                 };
             };
@@ -2665,17 +2688,20 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /** @example {
+                    /**
+                     * @example {
                      *       "error": "Unauthorized access",
                      *       "message": "You must be logged in to access this resource",
                      *       "code": "UNAUTHORIZED"
-                     *     } */
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description FORBIDDEN when the caller is not a member of the room, NOT_CONNECTED when the two
+            /**
+             * @description FORBIDDEN when the caller is not a member of the room, NOT_CONNECTED when the two
              *     users are no longer connected (unliked or blocked). Chat needs a connection.
-             *      */
+             */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2690,11 +2716,13 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /** @example {
+                    /**
+                     * @example {
                      *       "error": "Chat room not found",
                      *       "message": "The specified chat room does not exist",
                      *       "code": "NOT_FOUND"
-                     *     } */
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -2735,9 +2763,10 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description FORBIDDEN when the caller is not a member of the room, NOT_CONNECTED when the two
+            /**
+             * @description FORBIDDEN when the caller is not a member of the room, NOT_CONNECTED when the two
              *     users are no longer connected (unliked or blocked). Chat needs a connection.
-             *      */
+             */
             403: {
                 headers: {
                     [name: string]: unknown;

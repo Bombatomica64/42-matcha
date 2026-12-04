@@ -7,4 +7,3 @@ export interface UserIdentity {
 	profile?: Record<string, unknown> | null;
 	created_at: Date;
 }
-

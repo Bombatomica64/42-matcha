@@ -48,5 +48,11 @@ describe("Health and Basic Routes", () => {
 
 			expect(response.text).toContain("Swagger UI");
 		});
+
+		it("serves the OpenAPI spec bundled from api-schema", async () => {
+			const init = await request(app).get("/api-docs/swagger-ui-init.js").expect(200);
+			expect(init.text).toContain('"/auth/login"');
+			expect(init.text).toContain('"/users/{id}/like"');
+		});
 	});
 });

@@ -110,7 +110,7 @@ export function registerCallNamespace(
 		try {
 			const token = extractToken(socket);
 			const decoded = token ? verifyJwt(token) : null;
-			if (!decoded || decoded.type !== "access" || !decoded.userId) {
+			if (decoded?.type !== "access" || !decoded.userId) {
 				return next(new Error("Unauthorized"));
 			}
 			const user = await users.findById(decoded.userId);

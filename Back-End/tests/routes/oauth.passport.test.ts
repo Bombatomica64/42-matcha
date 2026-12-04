@@ -69,7 +69,8 @@ describe("Google and SAML sign-in (bonus)", () => {
 
 	function fakeGoogle(profile: GoogleProfile) {
 		const google = strategy("google");
-		google._oauth2.getOAuthAccessToken = (_code, _params, cb) => cb(null, "g-access", "g-refresh", {});
+		google._oauth2.getOAuthAccessToken = (_code, _params, cb) =>
+			cb(null, "g-access", "g-refresh", {});
 		google.userProfile = (_token, done) => done(null, profile);
 	}
 
@@ -97,7 +98,10 @@ describe("Google and SAML sign-in (bonus)", () => {
 		});
 		const state = await startGoogle();
 
-		const res = await request(app).get("/auth/google/callback").query({ code: "c", state }).expect(302);
+		const res = await request(app)
+			.get("/auth/google/callback")
+			.query({ code: "c", state })
+			.expect(302);
 		const back = new URL(res.headers.location);
 		expect(back.origin + back.pathname).toBe(`${FRONT}/oauth/callback`);
 		const code = back.searchParams.get("code") as string;
@@ -110,14 +114,24 @@ describe("Google and SAML sign-in (bonus)", () => {
 		expect(user.rows[0]).toEqual({ first_name: "Grace", activated: true });
 
 		// The state was single-use.
-		const replay = await request(app).get("/auth/google/callback").query({ code: "c", state }).expect(302);
+		const replay = await request(app)
+			.get("/auth/google/callback")
+			.query({ code: "c", state })
+			.expect(302);
 		expect(new URL(replay.headers.location).searchParams.get("error")).toBe("oauth_failed");
 	});
 
 	it("refuses a Google account without a verified e-mail, and a forged state", async () => {
-		fakeGoogle({ id: "g-9", displayName: "No Mail", emails: [{ value: "x@example.com", verified: false }] });
+		fakeGoogle({
+			id: "g-9",
+			displayName: "No Mail",
+			emails: [{ value: "x@example.com", verified: false }],
+		});
 		const state = await startGoogle();
-		const refused = await request(app).get("/auth/google/callback").query({ code: "c", state }).expect(302);
+		const refused = await request(app)
+			.get("/auth/google/callback")
+			.query({ code: "c", state })
+			.expect(302);
 		expect(new URL(refused.headers.location).searchParams.get("error")).toBe("oauth_failed");
 
 		const forged = await request(app)
@@ -139,7 +153,9 @@ describe("Google and SAML sign-in (bonus)", () => {
 	it("turns a SAML profile into a local account, and refuses one without e-mail or id", async () => {
 		const verify = (profile: unknown) =>
 			new Promise<unknown>((resolve, reject) =>
-				strategy("university-saml")._signonVerify(profile, (err, user) => (err ? reject(err) : resolve(user))),
+				strategy("university-saml")._signonVerify(profile, (err, user) =>
+					err ? reject(err) : resolve(user),
+				),
 			);
 
 		expect(await verify({ nameID: "not-an-email" })).toBe(false);
@@ -152,8 +168,14 @@ describe("Google and SAML sign-in (bonus)", () => {
 			surname: "Lovelace",
 		})) as { id: string };
 		expect(user.id).toEqual(expect.any(String));
-		const row = await testQuery("SELECT email, first_name, last_name FROM users WHERE id = $1", [user.id]);
-		expect(row.rows[0]).toEqual({ email: "ada@uni.test", first_name: "Ada", last_name: "Lovelace" });
+		const row = await testQuery("SELECT email, first_name, last_name FROM users WHERE id = $1", [
+			user.id,
+		]);
+		expect(row.rows[0]).toEqual({
+			email: "ada@uni.test",
+			first_name: "Ada",
+			last_name: "Lovelace",
+		});
 
 		// The same identity again is the same account.
 		const again = (await verify({ nameID: "Ada@Uni.test", givenName: "Ada" })) as { id: string };
