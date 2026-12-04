@@ -1,12 +1,14 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from "@angular/core";
 import { RouterLink } from "@angular/router";
 import type { PublicUser } from "../../../types/matcha";
+import { ActivityRail } from "../../components/browse/activity-rail";
 import { BrowseFilters } from "../../components/browse/browse-filters";
 import { type BrowseCriteria, buildBrowseQuery, EMPTY_CRITERIA } from "../../components/browse/browse-query";
 import { BrowseResults } from "../../components/browse/browse-results";
 import { Pager } from "../../components/browse/pager";
 import { SwipeDeck } from "../../components/browse/swipe-deck";
 import { SwipeQueue } from "../../components/browse/swipe-queue";
+import { ChatList } from "../../components/chat-list/chat-list";
 import { Icon } from "../../components/ui/icon";
 import { timeGreeting } from "../../services/greeting";
 import { ProfileService } from "../../services/profile";
@@ -38,10 +40,14 @@ function savedView(): DiscoverView {
  */
 @Component({
 	selector: "app-discover",
-	imports: [BrowseFilters, BrowseResults, Icon, RouterLink, SwipeDeck],
+	imports: [ActivityRail, BrowseFilters, ChatList, BrowseResults, Icon, RouterLink, SwipeDeck],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	template: `
-		<section class="page">
+		<div class="layout">
+		<aside class="rail conversations" aria-label="Conversations">
+			<app-chat-list />
+		</aside>
+		<section class="center">
 			<header class="top">
 				<h1 class="visually-hidden">Discover</h1>
 				<p class="greeting">{{ greeting() }}</p>
@@ -74,6 +80,10 @@ function savedView(): DiscoverView {
 				/>
 			}
 		</section>
+		<aside class="rail activity" aria-label="Activity">
+			<app-activity-rail />
+		</aside>
+		</div>
 
 		<dialog #tuning class="tuning" aria-labelledby="tuning-title" (click)="closeOnBackdrop($event, tuning)">
 			<div class="sheet">
@@ -108,6 +118,52 @@ function savedView(): DiscoverView {
 		</dialog>
 	`,
 	styles: `
+		/*
+		 * The main page holds the whole app at once on a wide screen: conversations on the left,
+		 * the people in the middle, what just happened on the right. Tablets keep the
+		 * conversations; phones show the people only (the bottom bar reaches the rest).
+		 */
+		.layout {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr);
+			gap: var(--space-5);
+			inline-size: min(100%, 84rem);
+			margin-inline: auto;
+		}
+		.center {
+			display: grid;
+			align-content: start;
+			gap: var(--space-4);
+			min-inline-size: 0;
+		}
+		.rail {
+			display: none;
+			position: sticky;
+			inset-block-start: var(--space-4);
+			align-self: start;
+			max-block-size: calc(100dvh - 7rem);
+			overflow-y: auto;
+			padding: var(--space-4);
+			border: 1px solid var(--color-border);
+			border-radius: var(--radius-md);
+			background: var(--color-surface);
+		}
+		@media (width >= 56rem) {
+			.layout {
+				grid-template-columns: 17rem minmax(0, 1fr);
+			}
+			.conversations {
+				display: block;
+			}
+		}
+		@media (width >= 76rem) {
+			.layout {
+				grid-template-columns: 17rem minmax(0, 1fr) 18rem;
+			}
+			.activity {
+				display: grid;
+			}
+		}
 		.top {
 			display: flex;
 			align-items: center;

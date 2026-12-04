@@ -50,6 +50,8 @@ const FLY_MS = 320;
 
 /** Maximum pointer movement (px) that still counts as a tap to switch photos rather than a drag. */
 const TAP_SLOP = 8;
+/** Cards drawn at once: the top one and three waiting under it, already loaded. */
+const STACK_SIZE = 4;
 /** Six radial angles (deg) for the ume petal burst on like. */
 const BURST_ANGLES = [20, 78, 138, 200, 260, 320] as const;
 
@@ -85,19 +87,19 @@ const BURST_ANGLES = [20, 78, 138, 200, 260, 320] as const;
 				<article
 					class="swipe-card"
 					[class.top]="i === 0"
-					[class.dragging]="i === 0 && drag() !== null"
-					[class.rising]="i === 1 && drag() !== null"
+					[class.dragging]="drag() !== null"
 					[class.returning]="i === 0 && returningId() === user.id"
-					[style.z-index]="3 - i"
-					[style.transform]="i === 0 ? topTransform() : peekTransform()"
-					[style.opacity]="i === 1 ? peekOpacity() : null"
+					[style.z-index]="stackSize - i"
+					[style.--depth]="depth(i)"
+					[style.transform]="i === 0 ? topTransform() : null"
 					[attr.aria-hidden]="i === 0 ? null : 'true'"
+					[attr.inert]="i === 0 ? null : ''"
 					(pointerdown)="i === 0 && onPointerDown($event)"
 					(pointermove)="i === 0 && onPointerMove($event)"
 					(pointerup)="i === 0 && onPointerUp($event)"
 					(pointercancel)="i === 0 && cancelDrag()"
 				>
-					<ng-container *ngTemplateOutlet="face; context: { $implicit: user, eager: i < 2, isTop: i === 0, photoIndex: i === 0 ? activePhotoIndex() : 0 }" />
+					<ng-container *ngTemplateOutlet="face; context: { $implicit: user, eager: true, isTop: i === 0, photoIndex: i === 0 ? activePhotoIndex() : 0 }" />
 					@if (i === 0) {
 						<span class="stamp like" aria-hidden="true" [style.opacity]="likeOpacity()">
 							<app-icon name="heart" [size]="18" [filled]="true" /> Like
@@ -325,11 +327,16 @@ const BURST_ANGLES = [20, 78, 138, 200, 260, 320] as const;
 		.alert {
 			inline-size: min(100%, 26rem);
 		}
+		/*
+		 * A portrait card, 3:4, as large as the screen allows once the header and the buttons fit.
+		 * The cards waiting underneath show as edges below it, each one step lower and narrower.
+		 */
 		.deck {
+			--step: 0.6rem;
 			position: relative;
 			display: grid;
-			inline-size: min(100%, 26rem);
-			min-block-size: 16rem;
+			inline-size: min(100%, max(15rem, min(25rem, calc((100dvh - var(--deck-chrome, 21rem)) * 0.75))));
+			padding-block-end: calc(var(--step) * 3);
 			container-type: inline-size;
 			border-radius: var(--radius-md);
 
@@ -338,20 +345,23 @@ const BURST_ANGLES = [20, 78, 138, 200, 260, 320] as const;
 			}
 		}
 		.swipe-card {
+			--depth: 0;
 			grid-area: 1 / 1;
-			display: grid;
-			grid-template-rows: auto 1fr;
+			position: relative;
+			aspect-ratio: 3 / 4;
 			overflow: hidden;
 			border: 1px solid var(--color-border);
-			border-radius: var(--radius-sm);
-			background: var(--color-surface);
+			border-radius: var(--radius-md);
+			background: var(--color-surface-2);
+			box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
 			user-select: none;
 			-webkit-user-select: none;
-			transition: transform 0.25s ease, opacity 0.25s ease;
+			transform-origin: 50% 100%;
+			transform: translateY(calc(var(--depth) * var(--step))) scale(calc(1 - var(--depth) * 0.045));
+			transition: transform 0.3s var(--ease-out);
 
 			&:not(.top) {
-				transform: translateY(0.75rem) scale(0.96);
-				opacity: 0.7;
+				pointer-events: none;
 			}
 		}
 		.swipe-card.top {
@@ -359,11 +369,11 @@ const BURST_ANGLES = [20, 78, 138, 200, 260, 320] as const;
 			/* Vertical scrolling stays with the page; horizontal drags are ours. */
 			touch-action: pan-y;
 		}
-		.swipe-card.dragging,
-		.swipe-card.rising {
+		/* While dragging, the pile follows the finger directly. */
+		.swipe-card.dragging {
 			transition: none;
 		}
-		.swipe-card.dragging {
+		.swipe-card.top.dragging {
 			cursor: grabbing;
 		}
 		.swipe-card.returning {
@@ -398,9 +408,8 @@ const BURST_ANGLES = [20, 78, 138, 200, 260, 320] as const;
 			--dir: -1;
 		}
 		.photo {
-			position: relative;
-			/* 4:5, capped so the header, filters, facts and buttons fit: no scrolling to act. */
-			block-size: min(125cqi, max(13rem, calc(100dvh - 37rem)));
+			position: absolute;
+			inset: 0;
 			background: var(--color-surface-2);
 
 			img {
@@ -524,18 +533,42 @@ const BURST_ANGLES = [20, 78, 138, 200, 260, 320] as const;
 				scale: 1;
 			}
 		}
+		/* Name and facts sit on the photo, over a shade that keeps white text readable. */
 		.info {
+			position: absolute;
+			inset-inline: 0;
+			inset-block-end: 0;
 			display: grid;
-			align-content: start;
-			gap: var(--space-2);
-			padding: var(--space-4);
+			gap: var(--space-1);
+			padding: var(--space-7) var(--space-4) var(--space-4);
+			background: linear-gradient(to top, rgb(0 0 0 / 0.82), rgb(0 0 0 / 0.55) 55%, transparent);
+			color: #fff;
+			pointer-events: none;
+			/* Only the top card's details show; the next card's fade in as it rises. */
+			opacity: clamp(0, 1 - var(--depth) * 1.5, 1);
+			transition: opacity 0.3s var(--ease-out);
+
+			.muted {
+				color: rgb(255 255 255 / 0.82);
+			}
+			.chip {
+				border-color: transparent;
+				background: rgb(255 255 255 / 0.18);
+				color: #fff;
+			}
+			.chip.love {
+				background: var(--color-love);
+				color: var(--color-on-love);
+			}
 		}
-		h2 {
-			font-size: var(--font-size-xl);
+		.swipe-card .info h2 {
+			font-size: clamp(var(--font-size-lg), 8cqi, var(--font-size-xl));
+			line-height: 1.15;
+			text-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
 		}
 		.age {
-			color: var(--color-text-muted);
 			font-weight: 500;
+			opacity: 0.85;
 		}
 		.facts {
 			display: flex;
@@ -550,12 +583,21 @@ const BURST_ANGLES = [20, 78, 138, 200, 260, 320] as const;
 			}
 		}
 		.shared {
-			color: var(--color-love);
+			color: #fff;
+			font-weight: 700;
 		}
 		.bio {
+			display: -webkit-box;
+			-webkit-box-orient: vertical;
+			-webkit-line-clamp: 2;
+			line-clamp: 2;
 			overflow: hidden;
-			text-overflow: ellipsis;
-			white-space: nowrap;
+			font-size: var(--font-size-sm);
+		}
+		.chips {
+			display: flex;
+			flex-wrap: wrap;
+			gap: var(--space-1);
 		}
 		.state {
 			grid-area: 1 / 1;
@@ -813,35 +855,6 @@ const BURST_ANGLES = [20, 78, 138, 200, 260, 320] as const;
 		dialog h2 {
 			font-size: var(--font-size-xl);
 		}
-		@media (width >= 48rem) {
-			.deck,
-			.alert {
-				inline-size: min(100%, 46rem);
-			}
-			.swipe-card {
-				grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-				grid-template-rows: none;
-			}
-			.photo {
-				block-size: min(62.5cqi, max(18rem, calc(100dvh - 26.5rem)));
-			}
-			.info {
-				padding: var(--space-5);
-			}
-			.bio {
-				white-space: normal;
-				display: -webkit-box;
-				-webkit-box-orient: vertical;
-				-webkit-line-clamp: 3;
-				line-clamp: 3;
-			}
-		}
-		@media (width < 48rem) {
-			.info {
-				padding: var(--space-3);
-				gap: var(--space-1);
-			}
-		}
 		@media (prefers-reduced-motion: reduce) {
 			.swipe-card {
 				transition: none;
@@ -897,8 +910,9 @@ export class SwipeDeck {
 	private readonly deck = viewChild.required<ElementRef<HTMLElement>>("deck");
 	private readonly matchDialog = viewChild.required<ElementRef<HTMLDialogElement>>("matchDialog");
 
-	/** The top card and the one peeking under it. */
-	protected readonly stack = computed(() => this.queue().cards().slice(0, 2));
+	protected readonly stackSize = STACK_SIZE;
+	/** The top card and the ones waiting under it, drawn in full so the next face is already there. */
+	protected readonly stack = computed(() => this.queue().cards().slice(0, STACK_SIZE));
 	protected readonly top = computed<PublicUser | undefined>(() => this.stack()[0]);
 	protected readonly topPhotos = computed(() => {
 		const u = this.top();
@@ -918,17 +932,10 @@ export class SwipeDeck {
 		const d = this.drag();
 		return d ? `translate(${d.dx}px, ${d.dy}px) rotate(${d.dx / 18}deg)` : null;
 	});
-	protected readonly peekTransform = computed(() => {
-		const p = this.dragProgress();
-		if (p === 0) return null;
-		const lift = (1 - p) * 0.75;
-		const scale = 0.96 + p * 0.04;
-		return `translateY(${lift.toFixed(3)}rem) scale(${scale.toFixed(3)})`;
-	});
-	protected readonly peekOpacity = computed(() => {
-		const p = this.dragProgress();
-		return p === 0 ? null : 0.7 + p * 0.3;
-	});
+	/** How far down the pile card `i` sits; while the top card is dragged, each one rises a step. */
+	protected depth(i: number): number {
+		return i === 0 ? 0 : Math.max(0, i - this.dragProgress());
+	}
 	protected readonly likeOpacity = computed(() => Math.max(0, Math.min(1, (this.drag()?.dx ?? 0) / THRESHOLD)));
 	protected readonly passOpacity = computed(() => Math.max(0, Math.min(1, -(this.drag()?.dx ?? 0) / THRESHOLD)));
 
