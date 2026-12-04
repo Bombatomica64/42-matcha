@@ -1,4 +1,7 @@
-
+# Throw-away services for `npm test` (Vitest). Data lives in tmpfs and is gone on `down`.
+# Host ports default to 5433/6380/1025/8025; override them with TEST_DB_PORT, TEST_REDIS_PORT,
+# TEST_SMTP_PORT and TEST_MAILPIT_PORT when those are taken (and point DATABASE_URL/REDIS_URL
+# at the same ports, see tests/setup.ts).
 services:
   test-db:
     build:
@@ -9,22 +12,31 @@ services:
       POSTGRES_USER: matcha
       POSTGRES_PASSWORD: matcha
     ports:
-      - "5433:5432"  # Different port to avoid conflict with main db
+      - "${TEST_DB_PORT:-5433}:5432" # never 5432: tests truncate every table
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U matcha -d matcha_test"]
-      interval: 10s
+      interval: 2s
       timeout: 5s
-      retries: 5
+      retries: 30
 
   test-redis:
     image: redis:8.2-alpine
     ports:
-      - "6380:6379" # Different port to avoid conflict with main redis
+      - "${TEST_REDIS_PORT:-6380}:6379"
     healthcheck:
       test: ["CMD-SHELL", "redis-cli ping | grep PONG"]
-      interval: 5s
+      interval: 2s
       timeout: 3s
-      retries: 10
+      retries: 30
 
+  # SMTP catcher with an HTTP API, for flows that read real e-mails (verification, reset).
+  test-mailpit:
+    image: axllent/mailpit:v1.27
+    ports:
+      - "${TEST_SMTP_PORT:-1025}:1025"
+      - "${TEST_MAILPIT_PORT:-8025}:8025"
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"

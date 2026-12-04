@@ -1,15 +1,6 @@
-import {
-	afterAll,
-	afterEach,
-	beforeAll,
-	beforeEach,
-	describe,
-	expect,
-	it,
-	jest,
-} from "@jest/globals";
 import type { Express } from "express";
 import request from "supertest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getRedisClient } from "../../src/config/redis";
 import { server } from "../../src/server";
 import { loginCodeKey, OAuthLoginService } from "../../src/services/oauth-login.service";
@@ -36,9 +27,11 @@ const ME = {
 	image: { link: "https://cdn.intra.42.fr/users/jdoe.jpg" },
 };
 
+const realFetch = globalThis.fetch;
+
 /** Mock the two 42 endpoints the callback calls. */
 function mockFortyTwo(me: unknown = ME, tokenStatus = 200) {
-	return jest.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+	return vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
 		const url = String(input instanceof Request ? input.url : input);
 		if (url === "https://api.intra.42.fr/oauth/token") {
 			return tokenStatus === 200
@@ -66,7 +59,6 @@ describe("OAuth sign-in (bonus)", () => {
 	afterAll(async () => {
 		process.env = saved;
 		await closeTestPool();
-		await getRedisClient().quit();
 		server.close();
 	});
 
@@ -81,7 +73,7 @@ describe("OAuth sign-in (bonus)", () => {
 	});
 
 	afterEach(() => {
-		jest.restoreAllMocks();
+		globalThis.fetch = realFetch;
 	});
 
 	/** Start the 42 flow and return the state the API generated. */

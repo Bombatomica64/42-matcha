@@ -1,7 +1,8 @@
 /** GET /users/discover and GET /users/search: who is suggested, filters and sorting. */
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "@jest/globals";
+
 import type { Express } from "express";
 import request from "supertest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { server } from "../../src/server";
 import { createTestApp } from "../helpers/app.helper";
 import { clearDatabase, closeTestPool, testQuery } from "../helpers/database.helper";

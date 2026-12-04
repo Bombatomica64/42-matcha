@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest";
 import { comparePassword, hashPassword } from "../../src/utils/hash";
 import { generateAuthToken, signJwt, verifyJwt } from "../../src/utils/jwt";
 import { ValidationSchemas } from "../../src/utils/validation";

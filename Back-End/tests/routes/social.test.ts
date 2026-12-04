@@ -2,10 +2,11 @@
  * Profiles of other users, likes, connections, blocks, reports, the visitor/liker/match lists,
  * notifications, profile editing, IP location on login and presence.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "@jest/globals";
+
 import type { Express } from "express";
 import { Server } from "socket.io";
 import request from "supertest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { server } from "../../src/server";
 import { markOfflineIfLastSocket, markOnline } from "../../src/sockets/connection.socket";
 import { createAndEmitNotification } from "../../src/utils/notification-worker";

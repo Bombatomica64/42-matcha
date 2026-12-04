@@ -1,10 +1,10 @@
 import { createServer, type Server as HttpServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "@jest/globals";
 import type { Express } from "express";
 import { Server } from "socket.io";
 import { type Socket as ClientSocket, io as connectClient } from "socket.io-client";
 import request from "supertest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { server as appServer } from "../../src/server";
 import { CallRegistry } from "../../src/services/call.service";
 import { type CallAck, registerCallNamespace } from "../../src/sockets/call.socket";

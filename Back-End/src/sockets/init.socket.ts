@@ -1,5 +1,6 @@
 import type { Server as HttpServer } from "node:http";
 import { Server } from "socket.io";
+import { onShutdown } from "../utils/shutdown";
 
 let io: Server | null = null;
 
@@ -25,6 +26,8 @@ export function initSocket(httpServer: HttpServer): Server {
 		pingInterval: 25000,
 		connectTimeout: 45000,
 	});
+	const created = io;
+	onShutdown("socket.io", () => new Promise<void>((resolve) => created.close(() => resolve())));
 	return io;
 }
 
