@@ -1,5 +1,6 @@
 /** III General instructions: header, main and footer on every page; usable on a phone. */
 import { expect, test, visit } from "../support/fixtures.ts";
+import { discoverGrid } from "../support/browse.ts";
 
 test.describe("layout", () => {
 	test("every page has a header, a main section and a footer", async ({
@@ -65,5 +66,9 @@ test.describe("layout", () => {
 			await expect(signedIn.getByRole("main")).toBeVisible();
 			expect(await signedIn.evaluate(overflow), path).toBeLessThanOrEqual(0);
 		}
+		// The grid's prints are tilted; once they are dealt they must not widen the page either.
+		await discoverGrid(signedIn);
+		await expect(signedIn.locator("app-user-card").first()).toBeVisible();
+		expect(await signedIn.evaluate(overflow), "/discover grid").toBeLessThanOrEqual(0);
 	});
 });

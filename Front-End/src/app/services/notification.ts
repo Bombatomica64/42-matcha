@@ -3,7 +3,7 @@ import type { Socket } from "socket.io-client";
 import type { AppNotification, Paginated } from "../../types/matcha";
 import { Api } from "./api";
 import { SocketService } from "./socketio";
-import { ToastService } from "./toast";
+import { type ToastKind, ToastService } from "./toast";
 
 interface UnreadCount {
 	unread: number;
@@ -156,7 +156,13 @@ export class NotificationService {
 			this.unreadList.update((list) => [n, ...list.filter((x) => x.id !== n.id)]);
 			if (!known) this.unreadTotal.update((c) => c + 1);
 		}
-		this.toasts.show(describeNotification(n), notificationLink(n));
+		const kind: ToastKind =
+			n.type === "LIKE" || n.type === "MATCH" || n.type === "DATE_PROPOSED"
+				? "love"
+				: n.type === "DATE_ACCEPTED"
+					? "success"
+					: "info";
+		this.toasts.show(describeNotification(n), notificationLink(n), kind);
 	}
 
 	private markedRead(ids: string[]): void {

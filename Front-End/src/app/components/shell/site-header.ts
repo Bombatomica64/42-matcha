@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, signal } from "@angular/cor
 import { RouterLink, RouterLinkActive } from "@angular/router";
 import { AuthService } from "../../services/auth";
 import { NotificationService } from "../../services/notification";
+import { ThemeService } from "../../services/theme";
 import { TokenStore } from "../../services/token-store";
 import { Brand } from "../ui/brand";
 import { Icon, type IconName } from "../ui/icon";
@@ -52,6 +53,15 @@ const NAV: readonly NavItem[] = [
 					}
 				</nav>
 				<div class="actions">
+					<button
+						type="button"
+						class="btn ghost icon-only theme-toggle"
+						[attr.aria-label]="themeLabel()"
+						[attr.title]="themeLabel()"
+						(click)="theme.toggle()"
+					>
+						<app-icon [name]="theme.mode() === 'dark' ? 'sun' : 'moon'" />
+					</button>
 					<app-notification-bell />
 					<button
 						type="button"
@@ -67,6 +77,15 @@ const NAV: readonly NavItem[] = [
 				</div>
 			} @else {
 				<div class="actions">
+					<button
+						type="button"
+						class="btn ghost icon-only theme-toggle"
+						[attr.aria-label]="themeLabel()"
+						[attr.title]="themeLabel()"
+						(click)="theme.toggle()"
+					>
+						<app-icon [name]="theme.mode() === 'dark' ? 'sun' : 'moon'" />
+					</button>
 					<a class="btn ghost" routerLink="/login" routerLinkActive="active">Log in</a>
 					<a class="btn primary" routerLink="/register">Sign up</a>
 				</div>
@@ -141,6 +160,20 @@ const NAV: readonly NavItem[] = [
 			gap: var(--space-2);
 			margin-inline-start: auto;
 		}
+		.theme-toggle app-icon {
+			transition: transform 0.3s var(--ease-out);
+		}
+		.theme-toggle:hover app-icon {
+			transform: rotate(-18deg);
+		}
+		@media (prefers-reduced-motion: reduce) {
+			.theme-toggle app-icon {
+				transition: none;
+			}
+			.theme-toggle:hover app-icon {
+				transform: none;
+			}
+		}
 		.main-nav + .actions {
 			margin-inline-start: 0;
 		}
@@ -163,10 +196,13 @@ const NAV: readonly NavItem[] = [
 				background: var(--color-surface);
 				border-block-start: 1px solid var(--color-border);
 
+				/* Six tabs share the width evenly; none may push the page wider than the phone. */
 				a {
+					flex: 1 1 0;
+					min-inline-size: 0;
 					flex-direction: column;
 					gap: 0;
-					padding: var(--space-1) var(--space-2);
+					padding: var(--space-1) 0;
 					border-radius: var(--radius-sm);
 					font-size: 0.75rem;
 				}
@@ -183,9 +219,14 @@ const NAV: readonly NavItem[] = [
 export class SiteHeader {
 	protected readonly tokens = inject(TokenStore);
 	protected readonly notifications = inject(NotificationService);
+	protected readonly theme = inject(ThemeService);
 	private readonly auth = inject(AuthService);
 	protected readonly nav = NAV;
 	protected readonly loggingOut = signal(false);
+
+	protected themeLabel(): string {
+		return this.theme.mode() === "dark" ? "Switch to day tea house" : "Switch to night tea house";
+	}
 
 	protected async logout(): Promise<void> {
 		this.loggingOut.set(true);

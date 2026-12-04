@@ -96,12 +96,17 @@ import { TokenStore } from "../../services/token-store";
 	`,
 	styles: `
 		:host {
-			--call-bg: var(--color-surface-inverse, #14161c);
-			--call-fg: var(--color-on-surface-inverse, #f5f6fa);
-			--call-accent: var(--color-accent, #e0457b);
-			--call-danger: var(--color-danger, #d93848);
-			--call-accept: var(--color-success, #1f9d55);
-			--call-radius: var(--radius-lg, 1rem);
+			--call-bg: var(--overlay-bg);
+			--call-fg: var(--overlay-fg);
+			--call-border: var(--overlay-border);
+			--call-focus: var(--overlay-focus);
+			--call-media: var(--overlay-media);
+			--call-accent: var(--color-accent);
+			--call-on-accent: var(--color-on-accent);
+			--call-danger: var(--color-danger);
+			--call-on-danger: var(--color-on-danger);
+			--call-accept: var(--color-success);
+			--call-radius: var(--radius-lg);
 			font-family: inherit;
 		}
 
@@ -112,19 +117,19 @@ import { TokenStore } from "../../services/token-store";
 			font: inherit;
 			font-weight: 700;
 			cursor: pointer;
-			color: #fff;
+			color: var(--call-fg);
 			background: color-mix(in srgb, var(--call-fg) 18%, transparent);
 			transition: filter 0.15s ease, transform 0.15s ease;
 		}
 		.btn:hover { filter: brightness(1.1); }
 		.btn:active { transform: scale(0.97); }
-		.btn:focus-visible { outline: 3px solid var(--call-accent); outline-offset: 2px; }
+		.btn:focus-visible { outline: 3px solid var(--call-focus); outline-offset: 2px; }
 		.btn[aria-pressed="true"] { background: var(--call-fg); color: var(--call-bg); }
-		.btn--danger { background: var(--call-danger); }
-		.btn--accept { background: var(--call-accept); }
+		.btn--danger { background: var(--call-danger); color: var(--call-on-danger); }
+		.btn--accept { background: var(--call-accept); color: var(--call-on-accent); }
 
 		.incoming {
-			border: 0;
+			border: 1px solid var(--call-border);
 			border-radius: var(--call-radius);
 			padding: 1.5rem 2rem;
 			min-width: min(22rem, 90vw);
@@ -133,9 +138,9 @@ import { TokenStore } from "../../services/token-store";
 			background: var(--call-bg);
 			box-shadow: 0 1.5rem 3rem rgb(0 0 0 / 0.4);
 		}
-		.incoming::backdrop { background: rgb(0 0 0 / 0.45); backdrop-filter: blur(2px); }
+		.incoming::backdrop { background: var(--overlay-scrim); backdrop-filter: blur(2px); }
 		.incoming__kind { margin: 0; opacity: 0.75; text-transform: capitalize; }
-		.incoming__name { margin: 0.25rem 0 1.25rem; font-size: 1.5rem; }
+		.incoming__name { margin: 0.25rem 0 1.25rem; font-family: var(--font-display); font-size: 1.5rem; }
 		.incoming__actions { display: flex; gap: 0.75rem; justify-content: center; }
 		.incoming[open] .incoming__name { animation: pulse 1.4s ease-in-out infinite; }
 
@@ -152,7 +157,7 @@ import { TokenStore } from "../../services/token-store";
 			box-shadow: 0 1.5rem 3rem rgb(0 0 0 / 0.45);
 		}
 		.call--audio { aspect-ratio: auto; height: 15rem; }
-		.call__remote { width: 100%; height: 100%; object-fit: cover; background: #000; }
+		.call__remote { width: 100%; height: 100%; object-fit: cover; background: var(--call-media); }
 		.call--audio .call__remote { position: absolute; width: 1px; height: 1px; opacity: 0; }
 		.call__avatar {
 			position: absolute;
@@ -163,9 +168,11 @@ import { TokenStore } from "../../services/token-store";
 			display: grid;
 			place-items: center;
 			border-radius: 50%;
+			font-family: var(--font-display);
 			font-size: 2.5rem;
 			font-weight: 700;
 			background: var(--call-accent);
+			color: var(--call-on-accent);
 		}
 		.call__local {
 			position: absolute;
@@ -177,7 +184,7 @@ import { TokenStore } from "../../services/token-store";
 			border-radius: calc(var(--call-radius) / 2);
 			border: 2px solid color-mix(in srgb, var(--call-fg) 40%, transparent);
 			transform: scaleX(-1);
-			background: #000;
+			background: var(--call-media);
 		}
 		.call__local--off { opacity: 0.25; }
 		.call__status {

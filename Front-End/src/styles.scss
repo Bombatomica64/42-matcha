@@ -50,12 +50,22 @@
 	--color-on-love: #fff8f9;
 	--color-danger: #a8321e;
 	--color-danger-soft: #f8e3dc;
+	--color-on-danger: #fbfcf6;
 	--color-success: #3f6a1e;
 	--color-success-soft: #e1ecc8;
 	--color-online: #5f9e1f;
 	--color-focus: #2f5ea8;
 	--shadow-sm: none;
 	--shadow-md: 0 12px 32px rgb(31 38 25 / 0.18);
+	--color-backdrop: rgb(20 26 16 / 0.48);
+
+	/* Call overlay: always the night tea house, whatever the page theme. */
+	--overlay-bg: #1c2416;
+	--overlay-fg: #eaefdc;
+	--overlay-border: #344029;
+	--overlay-focus: #8fb4f0; /* 7.6:1 on --overlay-bg */
+	--overlay-media: #000;
+	--overlay-scrim: rgb(0 0 0 / 0.45);
 
 	/* Motion: arrivals decelerate; the brush starts slow, sweeps, and lifts off. */
 	--ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -79,17 +89,28 @@
 	--color-on-love: #1c0c11;
 	--color-danger: #f0937c;
 	--color-danger-soft: #3d221b;
+	--color-on-danger: #141a10;
 	--color-success: #a9c46a;
 	--color-success-soft: #263219;
 	--color-online: #9bd14f;
 	--color-focus: #8fb4f0;
 	--shadow-md: 0 12px 32px rgb(0 0 0 / 0.5);
+	--color-backdrop: rgb(0 0 0 / 0.6);
 }
 
 @media (prefers-color-scheme: dark) {
-	:root {
+	:root:not([data-theme="light"]) {
 		@include dark-tokens;
 	}
+}
+
+:root[data-theme="dark"] {
+	color-scheme: dark;
+	@include dark-tokens;
+}
+
+:root[data-theme="light"] {
+	color-scheme: light;
 }
 
 /* Base */
@@ -111,7 +132,18 @@ body {
 	font-size: var(--font-size-md);
 	line-height: 1.6;
 	color: var(--color-text);
-	background: var(--color-bg);
+	background:
+		radial-gradient(
+			70rem 44rem at 14% -8%,
+			color-mix(in srgb, var(--color-accent-soft) 52%, transparent),
+			transparent 62%
+		),
+		radial-gradient(
+			52rem 36rem at 92% 6%,
+			color-mix(in srgb, var(--color-love-soft) 28%, transparent),
+			transparent 58%
+		),
+		var(--color-bg);
 	font-kerning: normal;
 	overflow-x: hidden;
 }
@@ -194,11 +226,15 @@ a {
 	text-decoration: none;
 	cursor: pointer;
 	white-space: nowrap;
-	transition: background-color 0.15s, border-color 0.15s;
+	transition: background-color 0.15s, border-color 0.15s, transform 0.12s var(--ease-out);
 
 	&:hover:not(:disabled) {
 		background: var(--color-surface-2);
 		color: var(--color-text);
+	}
+
+	&:active:not(:disabled) {
+		transform: scale(0.975);
 	}
 
 	&:disabled {
@@ -489,6 +525,8 @@ dialog {
  */
 main {
 	view-transition-name: page;
+	/* Tilted prints may lean past the gutter; on a phone that would widen the whole page. */
+	overflow-x: clip;
 }
 ::view-transition-old(root),
 ::view-transition-new(root),
@@ -513,6 +551,13 @@ main {
 	}
 }
 @media (prefers-reduced-motion: reduce) {
+	.btn {
+		transition: background-color 0.15s, border-color 0.15s;
+
+		&:active:not(:disabled) {
+			transform: none;
+		}
+	}
 	::view-transition-group(*),
 	::view-transition-old(*),
 	::view-transition-new(*) {
