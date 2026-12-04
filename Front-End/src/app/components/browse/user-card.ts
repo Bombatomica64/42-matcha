@@ -152,7 +152,7 @@ import { Icon } from "../ui/icon";
 export class UserCard {
 	private readonly api = inject(Api);
 	readonly user = input.required<PublicUser>();
-	/** The first row is the likely LCP element: load it eagerly. */
+	/** The cards above the fold (one wide row, two phone rows) hold the LCP image: load them eagerly. */
 	readonly eager = input(false);
 	protected readonly photo = computed(() => this.api.mediaUrl(this.user().main_photo_url));
 }
