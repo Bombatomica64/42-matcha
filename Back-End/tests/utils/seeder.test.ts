@@ -7,7 +7,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { server } from "../../src/server";
 import { detectImageType } from "../../src/utils/image-type";
-import { avatarPng, seedUsers } from "../../src/utils/seeder";
+import { avatarPng, pickFace, type SeedFace, seedUsers } from "../../src/utils/seeder";
 import { createTestApp } from "../helpers/app.helper";
 import { clearDatabase, closeTestPool, testQuery } from "../helpers/database.helper";
 
@@ -81,9 +81,39 @@ describe("seeder", () => {
 		expect(s.matches_without_mutual_like).toBe(0);
 		expect(s.with_fame).toBeGreaterThan(0);
 
-		// A seeded photo is served as a real image.
+		// Every profile gets a bundled portrait (src/assets/seed-faces), served as a real JPEG.
+		const mimes = await testQuery(
+			"SELECT mime_type, COUNT(*)::int AS n FROM user_photos GROUP BY mime_type",
+		);
+		expect(mimes.rows).toEqual([{ mime_type: "image/jpeg", n: 500 }]);
 		const photo = await testQuery("SELECT file_path FROM user_photos LIMIT 1");
 		const served = await request(app).get(`/${photo.rows[0].file_path}`).expect(200);
-		expect(served.headers["content-type"]).toBe("image/png");
+		expect(served.headers["content-type"]).toBe("image/jpeg");
+		expect(detectImageType(served.body as Buffer)?.mime).toBe("image/jpeg");
 	}, 120000);
+});
+
+describe("pickFace", () => {
+	const face = (file: string): SeedFace => {
+		const [gender, band] = file.split("-") as [SeedFace["gender"], SeedFace["band"]];
+		return { file, gender, band };
+	};
+	const faces = ["m-y-01.jpg", "m-y-02.jpg", "m-o-01.jpg", "w-m-01.jpg", "x-y-01.jpg"].map(face);
+
+	it("matches gender and age band, cycling through the candidates", () => {
+		expect(pickFace(faces, "male", 25, 0)?.file).toBe("m-y-01.jpg");
+		expect(pickFace(faces, "male", 25, 1)?.file).toBe("m-y-02.jpg");
+		expect(pickFace(faces, "male", 25, 2)?.file).toBe("m-y-01.jpg");
+		expect(pickFace(faces, "male", 52, 0)?.file).toBe("m-o-01.jpg");
+	});
+
+	it("falls back to the same gender in another band, never another gender", () => {
+		expect(pickFace(faces, "male", 35, 0)?.gender).toBe("m");
+		expect(pickFace(faces, "female", 22, 0)?.file).toBe("w-m-01.jpg");
+	});
+
+	it("gives 'other' profiles any face of their band, and nothing without faces", () => {
+		expect(pickFace(faces, "other", 22, 0)?.band).toBe("y");
+		expect(pickFace([], "female", 30, 0)).toBeNull();
+	});
 });
