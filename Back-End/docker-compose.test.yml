@@ -2,7 +2,7 @@
 services:
   test-db:
     build:
-      context: ./tests/Db
+      context: ../Db
       dockerfile: Dockerfile
     environment:
       POSTGRES_DB: matcha_test
@@ -10,11 +10,8 @@ services:
       POSTGRES_PASSWORD: matcha
     ports:
       - "5433:5432"  # Different port to avoid conflict with main db
-    volumes:
-      - test_db_data:/var/lib/postgresql/data
-      - ./tests/Db/init.sql:/docker-entrypoint-initdb.d/init.sql
-      - ./tests/Db/procedures.sql:/docker-entrypoint-initdb.d/procedures.sql
-      - ./tests/Db/notification.sql:/docker-entrypoint-initdb.d/notification.sql
+    tmpfs:
+      - /var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U matcha -d matcha_test"]
       interval: 10s
@@ -31,5 +28,3 @@ services:
       timeout: 3s
       retries: 10
 
-volumes:
-  test_db_data:

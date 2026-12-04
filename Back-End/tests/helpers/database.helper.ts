@@ -5,15 +5,12 @@ let pool: Pool | null = null;
 export const getTestPool = async (): Promise<Pool> => {
 	if (!pool) {
 		pool = new Pool({
-			host: process.env.DB_HOST || "localhost",
-			port: Number(process.env.DB_PORT) || 5432,
-			database: process.env.DB_NAME || "matcha_test",
-			user: process.env.DB_USER || "postgres",
-			password: process.env.DB_PASSWORD || "password",
+			connectionString: process.env.DATABASE_URL,
 			max: 10,
 			idleTimeoutMillis: 30000,
 			connectionTimeoutMillis: 2000,
 		});
+
 	}
 	return pool;
 };
