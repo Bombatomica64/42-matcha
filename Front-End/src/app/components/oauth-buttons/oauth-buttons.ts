@@ -1,9 +1,8 @@
-import { HttpClient } from "@angular/common/http";
 import { afterNextRender, Component, computed, inject, signal } from "@angular/core";
 import { toSignal } from "@angular/core/rxjs-interop";
 import { ActivatedRoute } from "@angular/router";
-import { firstValueFrom, map } from "rxjs";
-import { environment } from "../../../environments/environment";
+import { map } from "rxjs";
+import { Api } from "../../services/api";
 
 interface Provider {
 	key: string;
@@ -129,7 +128,7 @@ const START_PATHS: Record<string, string> = {
 	`,
 })
 export class OAuthButtons {
-	private readonly http = inject(HttpClient);
+	private readonly api = inject(Api);
 	private readonly providers = signal<Provider[]>([]);
 
 	protected readonly failed = toSignal(
@@ -139,7 +138,7 @@ export class OAuthButtons {
 	protected readonly links = computed(() =>
 		this.providers()
 			.filter((p) => START_PATHS[p.key])
-			.map((p) => ({ ...p, href: `${environment.apiUrl}${START_PATHS[p.key]}` })),
+			.map((p) => ({ ...p, href: this.api.url(START_PATHS[p.key]) })),
 	);
 
 	constructor() {
@@ -149,9 +148,7 @@ export class OAuthButtons {
 
 	private async load(): Promise<void> {
 		try {
-			const list = await firstValueFrom(
-				this.http.get<Provider[]>(`${environment.apiUrl}/auth/providers`),
-			);
+			const list = await this.api.get<Provider[]>("/auth/providers");
 			this.providers.set(Array.isArray(list) ? list : []);
 		} catch {
 			this.providers.set([]); // No buttons: password sign-in still works.

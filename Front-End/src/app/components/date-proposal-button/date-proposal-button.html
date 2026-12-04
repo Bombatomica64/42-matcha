@@ -26,65 +26,48 @@
         <button type="button" class="dpb-primary" (click)="close()">Done</button>
       </div>
     } @else {
-      <!-- TODO(signal-forms): bind with [field] once this is an Angular Signal Form. -->
-      <form class="dpb-form" novalidate (submit)="submit($event)">
-        <label class="dpb-field">
-          <span>When</span>
+      <form class="dpb-form" [formRoot]="dateForm" novalidate>
+        <div class="dpb-field">
+          <label for="dpb-starts">When</label>
           <input
+            id="dpb-starts"
             type="datetime-local"
-            name="startsAt"
-            required
-            [min]="minStart()"
-            [max]="maxStart()"
-            [value]="form().startsAt"
-            (input)="update('startsAt', $event)"
-            [attr.aria-invalid]="!!visibleErrors().startsAt"
+            [attr.min]="minStart()"
+            [attr.max]="maxStart()"
+            [formField]="dateForm.startsAt"
+            [attr.aria-invalid]="dateForm.startsAt().touched() && dateForm.startsAt().invalid()"
             aria-describedby="dpb-starts-error"
           />
-          @if (visibleErrors().startsAt; as err) {
-            <small id="dpb-starts-error" class="dpb-error">{{ err }}</small>
-          }
-        </label>
+          <app-field-errors [field]="dateForm.startsAt" errorId="dpb-starts-error" />
+        </div>
 
-        <label class="dpb-field">
-          <span>Where</span>
+        <div class="dpb-field">
+          <label for="dpb-place">Where</label>
           <input
+            id="dpb-place"
             type="text"
-            name="place"
-            required
-            maxlength="120"
             autocomplete="off"
             placeholder="Café, park, museum…"
-            [value]="form().place"
-            (input)="update('place', $event)"
-            [attr.aria-invalid]="!!visibleErrors().place"
+            [formField]="dateForm.place"
+            [attr.aria-invalid]="dateForm.place().touched() && dateForm.place().invalid()"
             aria-describedby="dpb-place-error"
           />
-          @if (visibleErrors().place; as err) {
-            <small id="dpb-place-error" class="dpb-error">{{ err }}</small>
-          }
-        </label>
+          <app-field-errors [field]="dateForm.place" errorId="dpb-place-error" />
+        </div>
 
-        <label class="dpb-field">
-          <span>Note <em>(optional)</em></span>
+        <div class="dpb-field">
+          <label for="dpb-note">Note <em>(optional)</em></label>
           <textarea
-            name="note"
+            id="dpb-note"
             rows="3"
-            maxlength="500"
             placeholder="Anything they should know?"
-            [value]="form().note"
-            (input)="update('note', $event)"
-            [attr.aria-invalid]="!!visibleErrors().note"
-            aria-describedby="dpb-note-hint"
+            [formField]="dateForm.note"
+            [attr.aria-invalid]="dateForm.note().touched() && dateForm.note().invalid()"
+            aria-describedby="dpb-note-hint dpb-note-error"
           ></textarea>
-          <small id="dpb-note-hint" class="dpb-hint">
-            @if (visibleErrors().note; as err) {
-              <span class="dpb-error">{{ err }}</span>
-            } @else {
-              {{ noteLength() }}/500
-            }
-          </small>
-        </label>
+          <small id="dpb-note-hint" class="dpb-hint">{{ dateForm.note().value().length }}/{{ noteMax }}</small>
+          <app-field-errors [field]="dateForm.note" errorId="dpb-note-error" />
+        </div>
 
         @if (serverError(); as message) {
           <p class="dpb-error dpb-server-error" role="alert">{{ message }}</p>
@@ -92,8 +75,8 @@
 
         <footer class="dpb-actions">
           <button type="button" class="dpb-secondary" (click)="close()">Cancel</button>
-          <button type="submit" class="dpb-primary" [disabled]="sending()">
-            {{ sending() ? "Sending…" : "Send invitation" }}
+          <button type="submit" class="dpb-primary" [disabled]="dateForm().submitting()">
+            {{ dateForm().submitting() ? "Sending…" : "Send invitation" }}
           </button>
         </footer>
       </form>

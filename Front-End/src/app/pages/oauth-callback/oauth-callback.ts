@@ -1,15 +1,6 @@
-import { HttpClient } from "@angular/common/http";
 import { afterNextRender, Component, inject, signal } from "@angular/core";
 import { ActivatedRoute, Router } from "@angular/router";
-import { firstValueFrom } from "rxjs";
-import { environment } from "../../../environments/environment";
-import { TokenStore } from "../../services/token-store";
-
-interface ExchangeResponse {
-	message: string;
-	token: string;
-	user_id: string;
-}
+import { AuthService } from "../../services/auth";
 
 /**
  * Landing page of the OAuth redirect (`/oauth/callback?code=…`, bonus). Trades the single-use
@@ -60,10 +51,9 @@ interface ExchangeResponse {
 	`,
 })
 export class OAuthCallback {
-	private readonly http = inject(HttpClient);
+	private readonly auth = inject(AuthService);
 	private readonly router = inject(Router);
 	private readonly route = inject(ActivatedRoute);
-	private readonly tokens = inject(TokenStore);
 
 	protected readonly message = signal("Signing you in…");
 
@@ -78,17 +68,9 @@ export class OAuthCallback {
 			return;
 		}
 		try {
-			const res = await firstValueFrom(
-				this.http.post<ExchangeResponse>(
-					`${environment.apiUrl}/auth/oauth/exchange`,
-					{ code },
-					{ withCredentials: true },
-				),
-			);
-			if (!res?.token) throw new Error("No token");
-			this.tokens.setTokens(res.token);
+			await this.auth.completeOAuth(code);
 			// replaceUrl: the spent code must not stay in history.
-			await this.router.navigate(["/home"], { replaceUrl: true });
+			await this.router.navigate(["/discover"], { replaceUrl: true });
 		} catch {
 			await this.fail();
 		}

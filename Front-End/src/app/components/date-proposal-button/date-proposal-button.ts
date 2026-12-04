@@ -1,4 +1,5 @@
 import {
+	ChangeDetectionStrategy,
 	Component,
 	computed,
 	type ElementRef,
@@ -8,12 +9,10 @@ import {
 	signal,
 	viewChild,
 } from "@angular/core";
-import {
-	apiErrorMessage,
-	DatesApi,
-	type DateProposal,
-	type NewDateProposal,
-} from "../../services/dates-api";
+import { type FieldTree, form, FormField, FormRoot, maxLength, required, validate } from "@angular/forms/signals";
+import { apiErrorMessage } from "../../services/api";
+import { type DateProposal, DatesApi, type NewDateProposal } from "../../services/dates-api";
+import { FieldErrors } from "../forms/field-errors";
 
 const MAX_AHEAD_MS = 365 * 24 * 60 * 60 * 1000;
 
@@ -31,20 +30,28 @@ export interface DateFormValue {
 	note: string;
 }
 
-export type DateFormErrors = Partial<Record<keyof DateFormValue, string>>;
+const PLACE_MAX = 120;
+const NOTE_MAX = 500;
 
-/** Same rules as the server (POST /dates); the server stays the authority. */
-export function validateDateForm(value: DateFormValue, now = Date.now()): DateFormErrors {
-	const errors: DateFormErrors = {};
-	const start = value.startsAt ? new Date(value.startsAt).getTime() : Number.NaN;
-	if (!value.startsAt || Number.isNaN(start)) errors.startsAt = "Pick a day and a time.";
-	else if (start <= now) errors.startsAt = "The date must be in the future.";
-	else if (start > now + MAX_AHEAD_MS) errors.startsAt = "Pick a date within the next year.";
-	const place = value.place.trim();
-	if (!place) errors.place = "Where do you want to meet?";
-	else if (place.length > 120) errors.place = "Keep the place under 120 characters.";
-	if (value.note.trim().length > 500) errors.note = "Keep the note under 500 characters.";
-	return errors;
+/** Problem with the chosen start, or null. Same rule as the server (POST /dates). */
+function startsAtProblem(startsAt: string, now = Date.now()): string | null {
+	if (!startsAt) return null; // The required rule speaks for an empty value.
+	const start = new Date(startsAt).getTime();
+	if (Number.isNaN(start)) return "Pick a day and a time.";
+	if (start <= now) return "The date must be in the future.";
+	if (start > now + MAX_AHEAD_MS) return "Pick a date within the next year.";
+	return null;
+}
+
+const EMPTY: DateFormValue = { startsAt: "", place: "", note: "" };
+
+/** The field a server message is about, so it shows next to it; null for a general error. */
+function serverField(f: FieldTree<DateFormValue>, message: string): FieldTree<string> | null {
+	// Validation messages of POST /dates start with the name of the field.
+	if (message.startsWith("startsAt ")) return f.startsAt;
+	if (message.startsWith("place ")) return f.place;
+	if (message.startsWith("note ")) return f.note;
+	return null;
 }
 
 /**
@@ -53,11 +60,13 @@ export function validateDateForm(value: DateFormValue, now = Date.now()): DateFo
  */
 @Component({
 	selector: "app-date-proposal-button",
+	imports: [FormField, FormRoot, FieldErrors],
+	changeDetection: ChangeDetectionStrategy.OnPush,
 	templateUrl: "./date-proposal-button.html",
 	styleUrl: "./date-proposal-button.scss",
 })
 export class DateProposalButton {
-	private readonly api = inject(DatesApi);
+	private readonly dates = inject(DatesApi);
 	private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>("dialog");
 
 	readonly userId = input<string | null>(null);
@@ -66,27 +75,69 @@ export class DateProposalButton {
 	readonly partnerName = input<string | null>(null);
 	readonly proposed = output<DateProposal>();
 
-	// TODO(signal-forms): replace these signals and validateDateForm() with an Angular Signal
-	// Form (form(model, schema) + [field]) once the app is on Angular >= 21.
-	readonly form = signal<DateFormValue>({ startsAt: "", place: "", note: "" });
-	readonly submitted = signal(false);
-	readonly errors = computed(() => validateDateForm(this.form()));
-	readonly visibleErrors = computed<DateFormErrors>(() => (this.submitted() ? this.errors() : {}));
-	readonly sending = signal(false);
-	readonly serverError = signal<string | null>(null);
-	readonly sent = signal(false);
-	readonly minStart = signal(toLocalInputValue(new Date()));
-	readonly maxStart = signal(toLocalInputValue(new Date(Date.now() + MAX_AHEAD_MS)));
-	readonly noteLength = computed(() => this.form().note.length);
+	protected readonly noteMax = NOTE_MAX;
+	protected readonly serverError = signal<string | null>(null);
+	protected readonly sent = signal(false);
+	protected readonly minStart = signal(toLocalInputValue(new Date()));
+	protected readonly maxStart = signal(toLocalInputValue(new Date(Date.now() + MAX_AHEAD_MS)));
 
 	readonly target = computed(() => this.userId() ?? this.chatRoomId());
+
+	private readonly model = signal<DateFormValue>({ ...EMPTY });
+
+	protected readonly dateForm = form(
+		this.model,
+		(p) => {
+			required(p.startsAt, { message: "Pick a day and a time." });
+			validate(p.startsAt, ({ value }) => {
+				const problem = startsAtProblem(value());
+				return problem ? { kind: "startsAt", message: problem } : undefined;
+			});
+			required(p.place, { message: "Where do you want to meet?" });
+			validate(p.place, ({ value }) =>
+				value().trim() ? undefined : { kind: "blank", message: "Where do you want to meet?" },
+			);
+			maxLength(p.place, PLACE_MAX, { message: `Keep the place under ${PLACE_MAX} characters.` });
+			maxLength(p.note, NOTE_MAX, { message: `Keep the note under ${NOTE_MAX} characters.` });
+		},
+		{
+			submission: {
+				action: async (f) => {
+					this.serverError.set(null);
+					const who = this.who();
+					if (!who) {
+						this.serverError.set("No one to invite.");
+						return undefined;
+					}
+					const { startsAt, place, note } = f().value();
+					const payload: NewDateProposal = {
+						...who,
+						startsAt: new Date(startsAt).toISOString(),
+						place: place.trim(),
+						...(note.trim() ? { note: note.trim() } : {}),
+					};
+					try {
+						const date = await this.dates.propose(payload);
+						this.sent.set(true);
+						this.proposed.emit(date);
+						return undefined;
+					} catch (err) {
+						const message = apiErrorMessage(err, "Could not send the invitation.");
+						const field = serverField(f, message);
+						if (field) return { kind: "server", message, fieldTree: field };
+						this.serverError.set(message);
+						return undefined;
+					}
+				},
+			},
+		},
+	);
 
 	open(): void {
 		const now = Date.now();
 		this.minStart.set(toLocalInputValue(new Date(now)));
 		this.maxStart.set(toLocalInputValue(new Date(now + MAX_AHEAD_MS)));
-		this.form.set({ startsAt: "", place: "", note: "" });
-		this.submitted.set(false);
+		this.dateForm().reset({ ...EMPTY });
 		this.serverError.set(null);
 		this.sent.set(false);
 		this.dialog().nativeElement.showModal();
@@ -101,44 +152,10 @@ export class DateProposalButton {
 		if (event.target === this.dialog().nativeElement) this.close();
 	}
 
-	update(field: keyof DateFormValue, event: Event): void {
-		const value = (event.target as HTMLInputElement | HTMLTextAreaElement).value;
-		this.form.update((current) => ({ ...current, [field]: value }));
-	}
-
-	submit(event: Event): void {
-		event.preventDefault();
-		this.submitted.set(true);
-		this.serverError.set(null);
-		if (Object.keys(this.errors()).length > 0 || this.sending()) return;
-
-		const { startsAt, place, note } = this.form();
-		const who = this.userId()
-			? { userId: this.userId() as string }
-			: this.chatRoomId()
-				? { chatRoomId: this.chatRoomId() as string }
-				: null;
-		if (!who) {
-			this.serverError.set("No one to invite.");
-			return;
-		}
-		const payload: NewDateProposal = {
-			...who,
-			startsAt: new Date(startsAt).toISOString(),
-			place: place.trim(),
-			...(note.trim() ? { note: note.trim() } : {}),
-		};
-		this.sending.set(true);
-		this.api.propose(payload).subscribe({
-			next: (date) => {
-				this.sending.set(false);
-				this.sent.set(true);
-				this.proposed.emit(date);
-			},
-			error: (error: unknown) => {
-				this.sending.set(false);
-				this.serverError.set(apiErrorMessage(error, "Could not send the invitation."));
-			},
-		});
+	private who(): { userId: string } | { chatRoomId: string } | null {
+		const userId = this.userId();
+		if (userId) return { userId };
+		const chatRoomId = this.chatRoomId();
+		return chatRoomId ? { chatRoomId } : null;
 	}
 }
