@@ -20,10 +20,12 @@ describe("ToastService", () => {
 		expect(a.id).not.toBe(b.id);
 	});
 
-	it("marks success and error toasts", () => {
+	it("marks success, love and error toasts", () => {
 		toasts.success("saved");
+		toasts.love("matched", "/chat/1");
 		toasts.error("broke");
-		expect(toasts.toasts().map((t) => t.kind)).toEqual(["success", "error"]);
+		expect(toasts.toasts().map((t) => t.kind)).toEqual(["success", "love", "error"]);
+		expect(toasts.toasts()[1].link).toBe("/chat/1");
 	});
 
 	it("keeps at most four, dropping the oldest", () => {

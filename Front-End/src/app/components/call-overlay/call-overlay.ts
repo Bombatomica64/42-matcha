@@ -96,12 +96,14 @@ import { TokenStore } from "../../services/token-store";
 	`,
 	styles: `
 		:host {
-			--call-bg: var(--color-surface-inverse, #14161c);
-			--call-fg: var(--color-on-surface-inverse, #f5f6fa);
-			--call-accent: var(--color-accent, #e0457b);
-			--call-danger: var(--color-danger, #d93848);
-			--call-accept: var(--color-success, #1f9d55);
-			--call-radius: var(--radius-lg, 1rem);
+			--call-bg: #1c2416;
+			--call-fg: #eaefdc;
+			--call-border: #344029;
+			--call-accent: var(--color-accent);
+			--call-on-accent: var(--color-on-accent);
+			--call-danger: var(--color-danger);
+			--call-accept: var(--color-success);
+			--call-radius: var(--radius-lg);
 			font-family: inherit;
 		}
 
@@ -120,11 +122,11 @@ import { TokenStore } from "../../services/token-store";
 		.btn:active { transform: scale(0.97); }
 		.btn:focus-visible { outline: 3px solid var(--call-accent); outline-offset: 2px; }
 		.btn[aria-pressed="true"] { background: var(--call-fg); color: var(--call-bg); }
-		.btn--danger { background: var(--call-danger); }
-		.btn--accept { background: var(--call-accept); }
+		.btn--danger { background: var(--call-danger); color: #fff; }
+		.btn--accept { background: var(--call-accept); color: var(--call-on-accent); }
 
 		.incoming {
-			border: 0;
+			border: 1px solid var(--call-border);
 			border-radius: var(--call-radius);
 			padding: 1.5rem 2rem;
 			min-width: min(22rem, 90vw);
@@ -135,7 +137,7 @@ import { TokenStore } from "../../services/token-store";
 		}
 		.incoming::backdrop { background: rgb(0 0 0 / 0.45); backdrop-filter: blur(2px); }
 		.incoming__kind { margin: 0; opacity: 0.75; text-transform: capitalize; }
-		.incoming__name { margin: 0.25rem 0 1.25rem; font-size: 1.5rem; }
+		.incoming__name { margin: 0.25rem 0 1.25rem; font-family: var(--font-display); font-size: 1.5rem; }
 		.incoming__actions { display: flex; gap: 0.75rem; justify-content: center; }
 		.incoming[open] .incoming__name { animation: pulse 1.4s ease-in-out infinite; }
 
@@ -163,9 +165,11 @@ import { TokenStore } from "../../services/token-store";
 			display: grid;
 			place-items: center;
 			border-radius: 50%;
+			font-family: var(--font-display);
 			font-size: 2.5rem;
 			font-weight: 700;
 			background: var(--call-accent);
+			color: var(--call-on-accent);
 		}
 		.call__local {
 			position: absolute;
