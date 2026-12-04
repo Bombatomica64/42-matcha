@@ -137,7 +137,7 @@ export class CallService {
 	/** Open the signalling socket (idempotent). Called by <app-call-overlay> once logged in. */
 	connect(): void {
 		if (!this.isBrowser || this.socket) return;
-		const token = this.tokenStore.getAccessToken();
+		const token = this.tokenStore.accessToken();
 		if (!token) return;
 		const socket: CallSocket = io(`${environment.socketUrl}/calls`, {
 			auth: { token },

@@ -115,7 +115,7 @@ export function registerCallNamespace(
 			}
 			const user = await users.findById(decoded.userId);
 			if (!user) return next(new Error("Unauthorized"));
-			socket.data.user = { id: user.id, username: user.username, first_name: user.first_name };
+			socket.data.user = { id: user.id, username: user.username, first_name: user.first_name ?? user.username };
 			return next();
 		} catch (err) {
 			logger.error(`Call socket auth error: ${err}`);

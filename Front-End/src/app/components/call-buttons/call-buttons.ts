@@ -139,7 +139,7 @@ export class CallButtons {
 					`${environment.apiUrl}/chat/${encodeURIComponent(roomId)}`,
 				),
 			);
-			const me = this.tokenStore.userId;
+			const me = this.tokenStore.userId();
 			const other = room.user1_id === me ? room.user2_id : room.user1_id;
 			if (this.roomId() === roomId) this.resolvedPeerId.set(other ?? null);
 		} catch {

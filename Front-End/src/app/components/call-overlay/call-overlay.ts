@@ -258,7 +258,7 @@ export class CallOverlay {
 
 		// Connect while signed in; drop the call and the socket on sign-out.
 		effect(() => {
-			const signedIn = !!this.tokenStore.userId;
+			const signedIn = this.tokenStore.isLoggedIn();
 			untracked(() => (signedIn ? this.calls.connect() : this.calls.disconnect()));
 		});
 
