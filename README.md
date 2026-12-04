@@ -20,7 +20,9 @@ docker compose up -d --build
 - Frontend: http://localhost:4200
 - API: http://localhost:3000. Swagger is at `/api-docs`.
 
-On first start the API seeds 500 profiles into the empty database: users spread around the fallback city (42 Firenze unless `FALLBACK_LOCATION_LAT/LNG` say otherwise) with tags, a generated avatar, likes, matches with chat rooms, and profile views. Every seeded account uses the password `Password123!`.
+On first start the API seeds 500 profiles into the empty database: users spread around the fallback city (42 Firenze unless `FALLBACK_LOCATION_LAT/LNG` say otherwise) with tags, a portrait, likes, matches with chat rooms, and profile views. Every seeded account uses the password `Password123!`.
+
+The portraits are generated faces of people who do not exist, matched to each profile's gender and age. They are not in the repository: the API downloads them once, while seeding, from the [`seed-faces-v1` release](https://github.com/Bombatomica64/42-matcha/releases/tag/seed-faces-v1) (`SEED_FACES_URL`). Without network access, or with `SEED_FACES_URL` set empty, the profiles get drawn avatars instead. To work offline, unpack the archive into `Back-End/src/assets/seed-faces/` (git-ignored); the seeder uses that copy first.
 
 ## How matching works
 
