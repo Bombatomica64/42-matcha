@@ -48,8 +48,7 @@ export class ProfileService {
 	});
 
 	async load(): Promise<SelfUser> {
-		const res = await this.api.get<SelfUser | { user: SelfUser }>("/users/profile");
-		const me = "user" in res ? res.user : res;
+		const { user: me } = await this.api.get<{ user: SelfUser }>("/users/profile");
 		this.self.set({ ...me, hashtags: me.hashtags ?? [], photos: me.photos ?? [] });
 		return me;
 	}

@@ -1,11 +1,12 @@
-FROM node:alpine
+FROM node:22-alpine
 
 WORKDIR /usr/src/app
 
+COPY package.json package-lock.json ./
+RUN npm ci --legacy-peer-deps --no-audit --no-fund
+
 COPY . .
 
-RUN npm install -g @angular/cli
-
-RUN npm install --legacy-peer-deps
-
-CMD ["ng", "serve", "--host", "0.0.0.0", "--configuration=debug"]
+EXPOSE 4200
+# development configuration talks to the API on http://localhost:3000
+CMD ["npx", "ng", "serve", "--host", "0.0.0.0", "--port", "4200", "--configuration=development"]

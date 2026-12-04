@@ -1,4 +1,7 @@
-# Ignore node modules
-node_modules/
-# Ignore examples directory
-src/examples/
+node_modules
+dist
+coverage
+uploads
+tests/reports
+.env
+.env.*

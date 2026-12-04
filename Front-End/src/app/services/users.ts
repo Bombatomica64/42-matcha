@@ -24,8 +24,9 @@ export class UsersService {
 	}
 
 	/** Also records a profile view for the target. */
-	get(id: string): Promise<UserWithRelation> {
-		return this.api.get<UserWithRelation>(`/users/${encodeURIComponent(id)}`);
+	async get(id: string): Promise<UserWithRelation> {
+		const { user } = await this.api.get<{ user: UserWithRelation }>(`/users/${encodeURIComponent(id)}`);
+		return user;
 	}
 
 	like(id: string): Promise<LikeResult> {

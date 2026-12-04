@@ -49,7 +49,7 @@ docker compose up -d db redis
 npm --prefix Back-End ci && npm --prefix Back-End run dev
 
 # Web client on :4200, talking to http://localhost:3000
-npm --prefix Front-End ci --legacy-peer-deps && npm --prefix Front-End start -- --configuration=debug
+npm --prefix Front-End ci --legacy-peer-deps && npm --prefix Front-End start   # development config, API at http://localhost:3000
 ```
 
 ## Tests and checks
