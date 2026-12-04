@@ -107,5 +107,9 @@ export const routes: Routes = [
 	{ path: "home/profile", redirectTo: "profile" },
 	{ path: "home/chat/:id", redirectTo: "chat/:id" },
 
-	{ path: "**", redirectTo: "discover" },
+	{
+		path: "**",
+		title: "Page not found – Matcha",
+		loadComponent: () => import("./pages/not-found/not-found").then((m) => m.NotFound),
+	},
 ];
