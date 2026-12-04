@@ -4,12 +4,13 @@ import {
 	type CdkDragMove,
 } from "@angular/cdk/drag-drop";
 import {
-	Component,
-	ElementRef,
-	inject,
-	input,
-	signal,
-	ViewChild,
+  Component,
+  ElementRef,
+  inject,
+  input,
+  signal,
+  ViewChild,
+  ChangeDetectionStrategy
 } from "@angular/core";
 import { animate, state, style, transition, trigger } from "@angular/animations";
 import { ButtonModule } from "primeng/button";
@@ -67,6 +68,7 @@ type DiscoverUsersData = DiscoverUsersResponse["data"];
         </div>
       </div>
   `,
+	changeDetection: ChangeDetectionStrategy.Eager,
 	styles: `
   :host {
     display: block;

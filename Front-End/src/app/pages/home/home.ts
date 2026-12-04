@@ -1,10 +1,11 @@
 import {
-	Component,
-	ElementRef,
-	inject,
-	type OnDestroy,
-	type OnInit,
-	signal,
+  Component,
+  ElementRef,
+  inject,
+  type OnDestroy,
+  type OnInit,
+  signal,
+  ChangeDetectionStrategy
 } from "@angular/core";
 import { TinderCard } from "../../components/tinder-card/tinder-card";
 
@@ -14,6 +15,7 @@ import { TinderCard } from "../../components/tinder-card/tinder-card";
 	template: `
       <app-tinder-card [hostWidth]="hostWidth()" [hostHeight]="hostHeight()"></app-tinder-card>
   `,
+	changeDetection: ChangeDetectionStrategy.Eager,
 	styles: `
     :host {
       display: flex;

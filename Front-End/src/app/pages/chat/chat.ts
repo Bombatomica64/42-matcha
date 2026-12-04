@@ -1,12 +1,13 @@
 import {
-	Component,
-	computed,
-	effect,
-	inject,
-	type OnDestroy,
-	type OnInit,
-	signal,
-	ViewChild,
+  Component,
+  computed,
+  effect,
+  inject,
+  type OnDestroy,
+  type OnInit,
+  signal,
+  ViewChild,
+  ChangeDetectionStrategy
 } from "@angular/core";
 import { ActivatedRoute } from "@angular/router";
 import { InputGroupModule } from "primeng/inputgroup";
@@ -41,6 +42,7 @@ type PaginationQuery = components["schemas"]["PaginationQuery"];
 		InputGroupAddonModule,
 	],
 	templateUrl: "./chat.html",
+	changeDetection: ChangeDetectionStrategy.Eager,
 	styleUrl: "./chat.scss",
 })
 export class Chat implements OnInit, OnDestroy {

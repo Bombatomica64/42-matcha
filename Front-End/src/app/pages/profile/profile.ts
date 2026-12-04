@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { GetUserProfile } from '../../services/user/get-user-profile';
 import { ProfileForm } from '../../components/forms/profile-form/profile-form';
 import { FormsModule } from '@angular/forms';
@@ -79,6 +79,7 @@ type ErrorResponse = components['schemas']['ErrorResponse'];
       <p-button label="Change Password" icon="pi pi-lock" severity="secondary"></p-button>
     </div>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     :host {
       display: flex;

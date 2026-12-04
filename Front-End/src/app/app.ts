@@ -1,5 +1,5 @@
 import { NgOptimizedImage } from "@angular/common";
-import { Component, computed, inject, signal, effect } from "@angular/core";
+import { Component, computed, inject, signal, effect, ChangeDetectionStrategy } from "@angular/core";
 import { Router, RouterLink, RouterOutlet } from "@angular/router";
 import { ButtonModule } from "primeng/button";
 import { ToolbarModule } from "primeng/toolbar";
@@ -63,6 +63,7 @@ import { NotificationDisplay } from "./components/notification-display/notificat
       </div>
     }
   `,
+	changeDetection: ChangeDetectionStrategy.Eager,
 	styles: `
     app-main-sidebar {
       //height: 100%;

@@ -1,4 +1,4 @@
-import { Component } from "@angular/core";
+import { Component, ChangeDetectionStrategy } from "@angular/core";
 import { RegisterForm } from "../../components/forms/register-form/register-form";
 
 @Component({
@@ -10,6 +10,7 @@ import { RegisterForm } from "../../components/forms/register-form/register-form
   	<app-register-form></app-register-form>
   </div>
   `,
+	changeDetection: ChangeDetectionStrategy.Eager,
 	styles: `
   :host {
       flex: 1;

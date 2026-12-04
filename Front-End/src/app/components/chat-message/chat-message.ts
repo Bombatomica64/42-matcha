@@ -1,5 +1,5 @@
 import { CommonModule, NgClass } from "@angular/common";
-import { Component, inject, input } from "@angular/core";
+import { Component, inject, input, ChangeDetectionStrategy } from "@angular/core";
 import { VgBufferingModule } from "@videogular/ngx-videogular/buffering";
 import { VgControlsModule } from "@videogular/ngx-videogular/controls";
 import { VgApiService, VgCoreModule } from "@videogular/ngx-videogular/core";
@@ -18,6 +18,7 @@ import type { NewChatMessagePayload } from "../../../types/api";
 		CommonModule,
 	],
 	templateUrl: "./chat-message.html",
+	changeDetection: ChangeDetectionStrategy.Eager,
 	styles: `
 :host { display: block; }
 .message-row { display: flex; width: 100%; padding: 0 .25rem .75rem; }

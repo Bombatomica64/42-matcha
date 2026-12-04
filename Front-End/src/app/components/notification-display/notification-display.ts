@@ -1,4 +1,4 @@
-import { Component, inject, type OnInit, type OnDestroy } from '@angular/core';
+import { Component, inject, type OnInit, type OnDestroy, ChangeDetectionStrategy } from '@angular/core';
 
 import { ButtonModule } from 'primeng/button';
 import { BadgeModule } from 'primeng/badge';
@@ -63,6 +63,7 @@ type Notification = components["schemas"]["Notification"];
       }
     </div>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     .notification-container {
       max-width: 400px;

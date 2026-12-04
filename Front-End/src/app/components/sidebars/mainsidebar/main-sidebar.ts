@@ -1,4 +1,4 @@
-import { Component, type OnInit } from "@angular/core";
+import { Component, type OnInit, ChangeDetectionStrategy } from "@angular/core";
 
 import type { MenuItem } from "primeng/api";
 import { RouterModule } from "@angular/router";
@@ -11,6 +11,7 @@ import { RippleModule } from "primeng/ripple";
   selector: "app-main-sidebar",
   imports: [MenuModule, BadgeModule, RippleModule, AvatarModule, RouterModule],
   templateUrl: "./main-sidebar.html",
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     :host {
       overflow-y: hidden;

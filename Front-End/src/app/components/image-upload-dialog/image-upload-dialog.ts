@@ -1,4 +1,4 @@
-import { Component, inject, output, input, signal, computed, effect } from '@angular/core';
+import { Component, inject, output, input, signal, computed, effect, ChangeDetectionStrategy } from '@angular/core';
 
 import { MessageService } from 'primeng/api';
 import { PrimeNG } from 'primeng/config';
@@ -96,8 +96,8 @@ type FileUploadSelectEvent = { files: File[] | FileList };
                     <div>
                       <img
                         role="presentation"
-                        [alt]="selectedFile()?.name"
-                        [src]="selectedFile()?.objectURL"
+                        [alt]="$safeNavigationMigration(selectedFile()?.name)"
+                        [src]="$safeNavigationMigration(selectedFile()?.objectURL)"
                         width="100"
                         height="50"
                       />
@@ -141,6 +141,7 @@ type FileUploadSelectEvent = { files: File[] | FileList };
     </p-dialog>
     <p-toast />
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     :host {
       display: contents;

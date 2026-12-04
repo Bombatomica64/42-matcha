@@ -1,4 +1,4 @@
-import { Component, inject } from "@angular/core";
+import { Component, inject, ChangeDetectionStrategy } from "@angular/core";
 import { Router } from "@angular/router";
 import type { components } from "../../../types/api"; // Adjust the path as necessary
 import { LoginForm } from "../../components/forms/login-form/login-form";
@@ -18,6 +18,7 @@ type ErrorResponse = components["schemas"]["ErrorResponse"];
     ></app-login-form>
   </div>
   `,
+	changeDetection: ChangeDetectionStrategy.Eager,
 	styles: `
   :host {
       flex: 1;

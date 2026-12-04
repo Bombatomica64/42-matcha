@@ -1,4 +1,4 @@
-import { Component, input } from "@angular/core";
+import { Component, input, ChangeDetectionStrategy } from "@angular/core";
 import { ButtonModule } from "primeng/button";
 import { CardModule } from "primeng/card";
 import { TagModule } from 'primeng/tag';
@@ -36,6 +36,7 @@ type User = components["schemas"]["User"];
       </div>
 
   `,
+	changeDetection: ChangeDetectionStrategy.Eager,
 	styles: `
   img {
     border-radius: 8px;

@@ -1,5 +1,5 @@
 import type { AfterViewInit } from "@angular/core";
-import { Component, inject, output } from "@angular/core";
+import { Component, inject, output, ChangeDetectionStrategy } from "@angular/core";
 import {
 	FormControl,
 	FormGroup,
@@ -82,6 +82,7 @@ type ErrorResponse = components["schemas"]["ErrorResponse"];
     </button>
   </form>
   `,
+	changeDetection: ChangeDetectionStrategy.Eager,
 	styles: `
     :host {
 	  display: flex;
