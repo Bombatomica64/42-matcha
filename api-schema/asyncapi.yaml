@@ -1,281 +1,430 @@
 asyncapi: 3.0.0
 info:
-  title: Matcha Real-Time Chat API
-  version: '1.0.0'
+  title: Matcha real-time API
+  version: '1.1.0'
   description: |
-    AsyncAPI specification for the Matcha real-time chat system using Socket.IO namespaces.
-    This document describes the /chat namespace and its events for room-based messaging.
+    Socket.IO events of the Matcha API. Two namespaces share the same authentication (an access
+    token in `auth.token`, an `Authorization: Bearer` header, or `?token=`):
+
+    - `/` (default): notifications and presence. Connecting sets `online_status = true`; when
+      the user's last socket disconnects the server sets `online_status = false` and
+      `last_seen = now`.
+    - `/chat`: rooms and messages. Every join and every message is checked against the
+      database: only the two members of a room, and only while they are connected (a match and
+      no block). After an unlike or a block, `join` and `message` answer with an `error` event
+      whose code is `NOT_CONNECTED`.
 defaultContentType: application/json
 servers:
   production:
     host: matcha.bombatomica64.dev
-    pathname: /chat
+    pathname: /
     protocol: socket.io
-    description: Production chat namespace
+    description: Notifications and presence (default namespace)
   development:
     host: localhost:3000
+    pathname: /
+    protocol: socket.io
+    description: Notifications and presence (default namespace)
+  chatProd:
+    host: matcha.bombatomica64.dev
     pathname: /chat
     protocol: socket.io
-    description: Local development chat namespace
-  notificationsProd:
-    host: matcha.bombatomica64.dev
-    pathname: /notifications
-    protocol: socket.io
-    description: Production notifications namespace
-  notificationsDev:
+    description: Chat namespace
+  chatDev:
     host: localhost:3000
-    pathname: /notifications
+    pathname: /chat
     protocol: socket.io
-    description: Local development notifications namespace
+    description: Chat namespace
 
-# Channels define addresses and available messages; operations define directionality
 channels:
-  join:
-    address: join
-    description: Join a chat room (server validates membership)
-    messages:
-      JoinRoom:
-        $ref: '#/components/messages/JoinRoom'
-  leave:
-    address: leave
-    description: Leave a chat room
-    messages:
-      LeaveRoom:
-        $ref: '#/components/messages/LeaveRoom'
-  message:
-    address: message
-    description: Chat room message events
-    messages:
-      NewChatMessage:
-        $ref: '#/components/messages/NewChatMessage'
-      ChatMessage:
-        $ref: '#/components/messages/ChatMessage'
-  typing:
-    address: typing
-    description: Typing indicator for a chat room
-    messages:
-      Typing:
-        $ref: '#/components/messages/Typing'
-      UserTyping:
-        $ref: '#/components/messages/UserTyping'
-  notifications_new:
-    address: notifications/new
-    description: Server pushes a new notification to the user
+  notification:
+    address: notification
+    description: A new notification for the connected user (pushed within seconds of the action)
     messages:
       Notification:
         $ref: '#/components/messages/Notification'
-  notifications_read:
-    address: notifications/read
-    description: Client marks a notification as read
+  notificationAck:
+    address: notification:ack
+    description: The client confirms delivery; the notification becomes `sent`
     messages:
-      MarkNotificationRead:
-        $ref: '#/components/messages/MarkNotificationRead'
+      NotificationRef:
+        $ref: '#/components/messages/NotificationRef'
+  notificationMarkRead:
+    address: notification:markRead
+    description: The client marks one notification read
+    messages:
+      NotificationRef:
+        $ref: '#/components/messages/NotificationRef'
+  notificationRead:
+    address: notification:read
+    description: A notification was marked read (from this or another tab)
+    messages:
+      NotificationRef:
+        $ref: '#/components/messages/NotificationRef'
+  notificationsAllRead:
+    address: notifications:allRead
+    description: Every notification was marked read
+    messages:
+      Empty:
+        $ref: '#/components/messages/Empty'
+  userStatusUpdate:
+    address: userStatusUpdate
+    description: Another user came online or went offline
+    messages:
+      UserStatus:
+        $ref: '#/components/messages/UserStatus'
+  join:
+    address: join
+    description: (/chat) Join a room by id; answered by `joined` or `error`
+    messages:
+      JoinRoom:
+        $ref: '#/components/messages/JoinRoom'
+  joinWithUser:
+    address: join:withUser
+    description: (/chat) Join the room shared with a connected user; answered by `joined` or `error`
+    messages:
+      JoinWithUser:
+        $ref: '#/components/messages/JoinWithUser'
+  joined:
+    address: joined
+    description: (/chat) The socket is now in the room
+    messages:
+      Joined:
+        $ref: '#/components/messages/JoinRoom'
+  leave:
+    address: leave
+    description: (/chat) Leave a room
+    messages:
+      LeaveRoom:
+        $ref: '#/components/messages/JoinRoom'
+  message:
+    address: message
+    description: (/chat) Send a message; the server checks the connection on every message
+    messages:
+      NewChatMessage:
+        $ref: '#/components/messages/NewChatMessage'
+  newMessage:
+    address: newMessage
+    description: (/chat) A stored message, sent to everyone in the room (sender included)
+    messages:
+      ChatMessage:
+        $ref: '#/components/messages/ChatMessage'
+  ack:
+    address: ack
+    description: (/chat) The sender's message was stored
+    messages:
+      MessageAck:
+        $ref: '#/components/messages/MessageAck'
+  typing:
+    address: typing
+    description: (/chat) Typing indicator from the client
+    messages:
+      Typing:
+        $ref: '#/components/messages/Typing'
+  userTyping:
+    address: userTyping
+    description: (/chat) The other member is typing
+    messages:
+      UserTyping:
+        $ref: '#/components/messages/UserTyping'
+  chatInvite:
+    address: chat:invite
+    description: (/chat) A connected user opened the shared room
+    messages:
+      ChatInvite:
+        $ref: '#/components/messages/ChatInvite'
+  error:
+    address: error
+    description: |
+      (/chat) A refused action. Codes: BAD_REQUEST, FORBIDDEN (not a member), NOT_FOUND,
+      NOT_CONNECTED (no match, or a block), SERVER_ERROR.
+    messages:
+      SocketError:
+        $ref: '#/components/messages/SocketError'
 
-# Operations define action (send/receive), target channel, and messages
 operations:
+  receiveNotification:
+    action: receive
+    channel:
+      $ref: '#/channels/notification'
+  ackNotification:
+    action: send
+    channel:
+      $ref: '#/channels/notificationAck'
+  markNotificationRead:
+    action: send
+    channel:
+      $ref: '#/channels/notificationMarkRead'
+  receiveNotificationRead:
+    action: receive
+    channel:
+      $ref: '#/channels/notificationRead'
+  receiveAllRead:
+    action: receive
+    channel:
+      $ref: '#/channels/notificationsAllRead'
+  receiveUserStatus:
+    action: receive
+    channel:
+      $ref: '#/channels/userStatusUpdate'
   joinRoom:
     action: send
     channel:
       $ref: '#/channels/join'
-    messages:
-      - $ref: '#/components/messages/JoinRoom'
+  joinRoomWithUser:
+    action: send
+    channel:
+      $ref: '#/channels/joinWithUser'
+  receiveJoined:
+    action: receive
+    channel:
+      $ref: '#/channels/joined'
   leaveRoom:
     action: send
     channel:
       $ref: '#/channels/leave'
-    messages:
-      - $ref: '#/components/messages/LeaveRoom'
   sendMessage:
     action: send
     channel:
       $ref: '#/channels/message'
-    messages:
-      - $ref: '#/components/messages/NewChatMessage'
   receiveMessage:
     action: receive
     channel:
-      $ref: '#/channels/message'
-    messages:
-      - $ref: '#/components/messages/ChatMessage'
+      $ref: '#/channels/newMessage'
+  receiveAck:
+    action: receive
+    channel:
+      $ref: '#/channels/ack'
   sendTyping:
     action: send
     channel:
       $ref: '#/channels/typing'
-    messages:
-      - $ref: '#/components/messages/Typing'
   receiveTyping:
     action: receive
     channel:
-      $ref: '#/channels/typing'
-    messages:
-      - $ref: '#/components/messages/UserTyping'
-  newNotification:
+      $ref: '#/channels/userTyping'
+  receiveChatInvite:
     action: receive
     channel:
-      $ref: '#/channels/notifications_new'
-    messages:
-      - $ref: '#/components/messages/Notification'
-  markNotificationRead:
-    action: send
+      $ref: '#/channels/chatInvite'
+  receiveError:
+    action: receive
     channel:
-      $ref: '#/channels/notifications_read'
-    messages:
-      - $ref: '#/components/messages/MarkNotificationRead'
+      $ref: '#/channels/error'
 
 components:
   schemas:
-    JoinRoomPayload:
-      type: object
-      properties:
-        roomId:
-          type: string
-          description: Chat room ID to join
-      required: [roomId]
-    LeaveRoomPayload:
-      type: object
-      properties:
-        roomId:
-          type: string
-          description: Chat room ID to leave
-      required: [roomId]
     Notification:
       type: object
+      description: Same shape as the items of GET /notifications
       properties:
         id:
           type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        actor_id:
+          type: [string, 'null']
+          format: uuid
+        actor:
+          oneOf:
+            - type: object
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                name:
+                  type: string
+                main_photo_url:
+                  type: [string, 'null']
+              required: [id, name, main_photo_url]
+            - type: 'null'
         type:
           type: string
-          description: Notification kind (like, match, message, system)
-        title:
+          enum: [LIKE, PROFILE_VIEW, MATCH, UNLIKE, MESSAGE]
+        read_at:
+          type: [string, 'null']
+          format: date-time
+        delivered_at:
+          type: [string, 'null']
+          format: date-time
+        status:
           type: string
-        body:
-          type: string
+          enum: [pending, sent, failed]
+        metadata:
+          type: [object, 'null']
+          description: MATCH and MESSAGE carry `chat_room_id`; MESSAGE also `message_id`
         created_at:
           type: string
           format: date-time
-        read:
-          type: boolean
-      required: [id, type, title, body, created_at, read]
+      required: [id, user_id, actor_id, actor, type, read_at, delivered_at, status, metadata, created_at]
+    NotificationRef:
+      type: object
+      properties:
+        notificationId:
+          type: string
+          format: uuid
+      required: [notificationId]
+    UserStatus:
+      type: object
+      properties:
+        userId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [online, offline]
+        last_seen:
+          type: string
+          format: date-time
+          description: Present when going offline
+      required: [userId, status]
+    RoomRef:
+      type: object
+      properties:
+        roomId:
+          type: string
+          format: uuid
+      required: [roomId]
+    UserRef:
+      type: object
+      properties:
+        userId:
+          type: string
+          format: uuid
+      required: [userId]
     NewChatMessagePayload:
       oneOf:
         - type: object
           properties:
             chat_room_id:
               type: string
+              format: uuid
             message_type:
               type: string
               enum: [text]
             content:
               type: string
-            media_filename:
-              type: [string, "null"]
-            media_file_path:
-              type: [string, "null"]
-            media_file_size:
-              type: [integer, "null"]
-            media_mime_type:
-              type: [string, "null"]
-            media_duration:
-              type: [number, "null"]
-            thumbnail_path:
-              type: [string, "null"]
-          required: [chat_room_id, message_type, content]
+              minLength: 1
+              maxLength: 2000
+          required: [chat_room_id, content]
         - type: object
           properties:
             chat_room_id:
               type: string
+              format: uuid
             message_type:
               type: string
               enum: [image, video, audio]
             content:
-              type: [string, "null"]
-            media_filename:
-              type: [string, "null"]
+              type: string
             media_file_path:
               type: string
-            media_file_size:
-              type: [integer, "null"]
             media_mime_type:
               type: string
-            media_duration:
-              type: [number, "null"]
-            thumbnail_path:
-              type: [string, "null"]
           required: [chat_room_id, message_type, media_file_path, media_mime_type]
     ChatMessage:
       type: object
       properties:
         id:
           type: string
+          format: uuid
         chat_room_id:
           type: string
+          format: uuid
         sender_id:
           type: string
+          format: uuid
         message_type:
           type: string
           enum: [text, image, video, audio]
         content:
-          type: [string, "null"]
-        media_filename:
-          type: [string, "null"]
+          type: [string, 'null']
         media_file_path:
-          type: [string, "null"]
-        media_file_size:
-          type: [integer, "null"]
+          type: [string, 'null']
         media_mime_type:
-          type: [string, "null"]
-        media_duration:
-          type: [number, "null"]
-        thumbnail_path:
-          type: [string, "null"]
+          type: [string, 'null']
         created_at:
           type: string
           format: date-time
         read_at:
-          type: [string, "null"]
+          type: [string, 'null']
           format: date-time
-      required:
-        - id
-        - chat_room_id
-        - sender_id
-        - message_type
-        - created_at
+      required: [id, chat_room_id, sender_id, message_type, created_at]
+    MessageAck:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        chat_room_id:
+          type: string
+          format: uuid
+      required: [id, chat_room_id]
     TypingPayload:
       type: object
       properties:
         roomId:
           type: string
+          format: uuid
         isTyping:
           type: boolean
-      required:
-        - roomId
-        - isTyping
+      required: [roomId, isTyping]
     UserTypingPayload:
       type: object
       properties:
         userId:
           type: string
+          format: uuid
         isTyping:
           type: boolean
-      required:
-        - userId
-        - isTyping
-    MarkNotificationReadPayload:
+      required: [userId, isTyping]
+    ChatInvitePayload:
       type: object
       properties:
-        id:
+        roomId:
           type: string
-      required: [id]
+          format: uuid
+        fromUserId:
+          type: string
+          format: uuid
+      required: [roomId, fromUserId]
+    SocketErrorPayload:
+      type: object
+      properties:
+        code:
+          type: string
+          enum: [BAD_REQUEST, FORBIDDEN, NOT_FOUND, NOT_CONNECTED, SERVER_ERROR]
+        message:
+          type: string
+      required: [code, message]
 
   messages:
+    Notification:
+      name: Notification
+      payload:
+        $ref: '#/components/schemas/Notification'
+    NotificationRef:
+      name: NotificationRef
+      payload:
+        $ref: '#/components/schemas/NotificationRef'
+    Empty:
+      name: Empty
+      payload:
+        type: 'null'
+    UserStatus:
+      name: UserStatus
+      payload:
+        $ref: '#/components/schemas/UserStatus'
     JoinRoom:
       name: JoinRoom
       payload:
-        $ref: '#/components/schemas/JoinRoomPayload'
-    LeaveRoom:
-      name: LeaveRoom
+        $ref: '#/components/schemas/RoomRef'
+    JoinWithUser:
+      name: JoinWithUser
       payload:
-        $ref: '#/components/schemas/LeaveRoomPayload'
+        $ref: '#/components/schemas/UserRef'
     NewChatMessage:
       name: NewChatMessage
       payload:
@@ -284,6 +433,10 @@ components:
       name: ChatMessage
       payload:
         $ref: '#/components/schemas/ChatMessage'
+    MessageAck:
+      name: MessageAck
+      payload:
+        $ref: '#/components/schemas/MessageAck'
     Typing:
       name: Typing
       payload:
@@ -292,13 +445,11 @@ components:
       name: UserTyping
       payload:
         $ref: '#/components/schemas/UserTypingPayload'
-    Notification:
-      name: Notification
+    ChatInvite:
+      name: ChatInvite
       payload:
-        $ref: '#/components/schemas/Notification'
-    MarkNotificationRead:
-      name: MarkNotificationRead
+        $ref: '#/components/schemas/ChatInvitePayload'
+    SocketError:
+      name: SocketError
       payload:
-        $ref: '#/components/schemas/MarkNotificationReadPayload'
-
-  
+        $ref: '#/components/schemas/SocketErrorPayload'

@@ -1,40 +1,21 @@
 import { env } from "@config/env";
-import type { User } from "@models/user.entity";
-import { UserRepository } from "@repositories/user.repository";
+import {
+	type Profile,
+	Strategy as SamlStrategy,
+	type VerifiedCallback,
+} from "@node-saml/passport-saml";
 import { AuthProviderRepository } from "@repositories/auth-provider.repository";
+import { UserRepository } from "@repositories/user.repository";
 import { UserIdentityRepository } from "@repositories/user-identity.repository";
 import { AuthService } from "@services/auth.services";
-import { Strategy as GoogleStrategy } from "passport-google-oauth20";
-import { Strategy as SamlStrategy } from "@node-saml/passport-saml";
 import passport from "passport";
+import { Strategy as GoogleStrategy } from "passport-google-oauth20";
 import { pool } from "../database";
-import crypto from "node:crypto";
 
 const userRepository = new UserRepository(pool);
 const authProviderRepo = new AuthProviderRepository(pool);
 const userIdentityRepo = new UserIdentityRepository(pool);
 const authService = new AuthService();
-
-/**
- * Serialize user for session storage
- */
-// Use "any" here to avoid coupling to Express.User typing
-passport.serializeUser((user: Express.User, done) => {
-	// The user object is our domain user; cast to access id safely
-	done(null, (user as unknown as User).id);
-});
-
-/**
- * Deserialize user from session
- */
-passport.deserializeUser(async (id: string, done) => {
-	try {
-		const user = await userRepository.findById(id);
-		done(null, user);
-	} catch (error) {
-		done(error, null);
-	}
-});
 
 /**
  * Google OAuth 2.0 Strategy
@@ -57,7 +38,7 @@ if (oauthProviders.google) {
 					// Check if user already exists with this Google ID
 					const existingUser = await userRepository.findOneBy({
 						google_id: profile.id,
-					} as Partial<User>);
+					});
 
 					if (existingUser) {
 						// Ensure identity record exists/updated
@@ -82,7 +63,7 @@ if (oauthProviders.google) {
 					// Check if user exists with this email
 					const emailUser = await userRepository.findOneBy({
 						email: profile.emails?.[0]?.value,
-					} as Partial<User>);
+					});
 
 					if (emailUser) {
 						// Link Google account to existing user
@@ -121,8 +102,6 @@ if (oauthProviders.google) {
 						google_id: profile.id,
 						auth_provider: "google" as const,
 						location_manual: false,
-						// generate a random password to satisfy local registration requirements
-						password: crypto.randomUUID(),
 					};
 
 					const newUser = await authService.registerUser(userData);
@@ -130,7 +109,7 @@ if (oauthProviders.google) {
 					const provider = await authProviderRepo.findByKey("google");
 					if (provider && newUser) {
 						await userIdentityRepo.upsertIdentity({
-							user_id: (newUser as unknown as User).id,
+							user_id: newUser.id,
 							provider_id: provider.id,
 							provider_user_id: profile.id,
 							email: profile.emails?.[0]?.value,
@@ -142,7 +121,7 @@ if (oauthProviders.google) {
 							},
 						});
 					}
-					return done(null, newUser as unknown as User);
+					return done(null, newUser);
 				} catch (error) {
 					return done(error, false);
 				}
@@ -152,127 +131,97 @@ if (oauthProviders.google) {
 }
 
 /**
- * University SAML Strategy
- * This is a generic SAML strategy that can be configured for different universities
+ * University SAML Strategy (bonus; only when UNIVERSITY_SAML_* are set)
  */
 if (oauthProviders.university) {
-	// Instantiate via any cast to bypass typings arity mismatch between deps
-	const samlOptions = {
-		entryPoint: env.UNIVERSITY_SAML_ENTRY_POINT,
-		issuer: env.UNIVERSITY_SAML_ISSUER,
-		callbackUrl: env.UNIVERSITY_SAML_CALLBACK_URL,
-		cert: env.UNIVERSITY_SAML_CERT,
-		identifierFormat: "urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress",
-		signatureAlgorithm: "sha256",
-		digestAlgorithm: "sha256",
-		acceptedClockSkewMs: 60000,
-	} as unknown as ConstructorParameters<typeof SamlStrategy>[0];
-
-	const verify = async (profile: unknown, done: (err: unknown, user?: unknown) => void) => {
-		try {
-			const p = profile as {
-				email?: string;
-				nameID?: string;
-				uid?: string;
-				firstName?: string;
-				givenName?: string;
-				lastName?: string;
-				surname?: string;
-			};
-			const email = p.email || p.nameID;
-			const universityId = p.nameID || p.uid;
-
-			if (!email || !universityId) {
-				return done(new Error("Invalid SAML response: missing email or university ID"), false);
-			}
-
-			const existingUser = await userRepository.findOneBy({
-				university_id: universityId,
-			} as Partial<User>);
-			if (existingUser) {
-				// Ensure identity record exists/updated
-				const provider = await authProviderRepo.findByKey("university_saml");
-				if (provider) {
-					await userIdentityRepo.upsertIdentity({
-						user_id: existingUser.id,
-						provider_id: provider.id,
-						provider_user_id: universityId,
-						email: email,
-						profile: {
-							provider: "saml",
-							attributes: p,
-						},
-					});
-				}
-				return done(null, existingUser);
-			}
-
-			const emailUser = await userRepository.findOneBy({ email } as Partial<User>);
-			if (emailUser) {
-				const updatedUser = await userRepository.update(emailUser.id, {
-					university_id: universityId,
-					auth_provider: "university",
-				});
-				// Create/update identity
-				const provider = await authProviderRepo.findByKey("university_saml");
-				if (provider && updatedUser) {
-					await userIdentityRepo.upsertIdentity({
-						user_id: updatedUser.id,
-						provider_id: provider.id,
-						provider_user_id: universityId,
-						email: email,
-						profile: {
-							provider: "saml",
-							attributes: p,
-						},
-					});
-				}
-				return done(null, updatedUser || false);
-			}
-
-			const userData = {
-				username: `uni_${String(universityId).replace(/[^a-zA-Z0-9]/g, "_")}`,
-				email,
-				first_name: p.firstName || p.givenName || "",
-				last_name: p.lastName || p.surname || "",
-				birth_date: new Date("1990-01-01"),
-				gender: "other" as const,
-				sexual_orientation: "bisexual" as const,
-				university_id: universityId,
-				auth_provider: "university" as const,
-				location_manual: false,
-				password: crypto.randomUUID(),
-			};
-
-			const newUser = await authService.registerUser(userData);
-			const provider = await authProviderRepo.findByKey("university_saml");
-			if (provider && newUser) {
-				await userIdentityRepo.upsertIdentity({
-					user_id: (newUser as unknown as User).id,
-					provider_id: provider.id,
-					provider_user_id: universityId,
-					email: email,
-					profile: {
-						provider: "saml",
-						attributes: p,
-					},
-				});
-			}
-			return done(null, newUser as unknown);
-		} catch (error) {
-			return done(error);
-		}
+	const attribute = (profile: Profile, key: string): string | undefined => {
+		const value = profile[key];
+		return typeof value === "string" && value ? value : undefined;
 	};
 
-	type SamlCtor = new (
-		options: ConstructorParameters<typeof SamlStrategy>[0],
-		verify: (profile: unknown, done: (err: unknown, user?: unknown) => void) => void,
-	) => passport.Strategy;
-	const strategy = new (SamlStrategy as unknown as SamlCtor)(
-		samlOptions,
+	const linkIdentity = async (
+		userId: string,
+		universityId: string,
+		email: string,
+		profile: Profile,
+	) => {
+		const provider = await authProviderRepo.findByKey("university_saml");
+		if (!provider) return;
+		await userIdentityRepo.upsertIdentity({
+			user_id: userId,
+			provider_id: provider.id,
+			provider_user_id: universityId,
+			email,
+			profile: { provider: "saml", nameID: profile.nameID, issuer: profile.issuer },
+		});
+	};
+
+	const findOrCreate = async (profile: Profile): Promise<{ id: string; username: string }> => {
+		const email = attribute(profile, "email") ?? attribute(profile, "mail") ?? profile.nameID;
+		const universityId = profile.nameID || attribute(profile, "uid");
+		if (!email || !universityId) {
+			throw new Error("Invalid SAML response: missing email or university ID");
+		}
+
+		const existingUser = await userRepository.findOneBy({ university_id: universityId });
+		if (existingUser) {
+			await linkIdentity(existingUser.id, universityId, email, profile);
+			return { id: existingUser.id, username: existingUser.username };
+		}
+
+		const emailUser = await userRepository.findOneBy({ email });
+		if (emailUser) {
+			await userRepository.update(emailUser.id, {
+				university_id: universityId,
+				auth_provider: "university",
+			});
+			await linkIdentity(emailUser.id, universityId, email, profile);
+			return { id: emailUser.id, username: emailUser.username };
+		}
+
+		const newUser = await authService.registerUser({
+			username: `uni_${universityId.replace(/[^a-zA-Z0-9]/g, "_")}`.slice(0, 20),
+			email,
+			first_name: attribute(profile, "firstName") ?? attribute(profile, "givenName") ?? "",
+			last_name: attribute(profile, "lastName") ?? attribute(profile, "surname") ?? "",
+			birth_date: new Date("1990-01-01"),
+			gender: "other",
+			sexual_orientation: "bisexual",
+			university_id: universityId,
+			auth_provider: "university",
+			location_manual: false,
+		});
+		await linkIdentity(newUser.id, universityId, email, profile);
+		return { id: newUser.id, username: newUser.username };
+	};
+
+	const verify = (profile: Profile | null, done: VerifiedCallback): void => {
+		if (!profile) {
+			done(new Error("Empty SAML profile"));
+			return;
+		}
+		findOrCreate(profile).then(
+			(user) => done(null, user),
+			(error: unknown) => done(error instanceof Error ? error : new Error(String(error))),
+		);
+	};
+
+	const strategy = new SamlStrategy(
+		{
+			entryPoint: env.UNIVERSITY_SAML_ENTRY_POINT,
+			issuer: env.UNIVERSITY_SAML_ISSUER,
+			callbackUrl: env.UNIVERSITY_SAML_CALLBACK_URL,
+			idpCert: env.UNIVERSITY_SAML_CERT,
+			identifierFormat: "urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress",
+			signatureAlgorithm: "sha256",
+			digestAlgorithm: "sha256",
+			acceptedClockSkewMs: 60000,
+		},
 		verify,
-	) as passport.Strategy;
-	passport.use("university-saml", strategy);
+		verify,
+	);
+	// passport-saml is typed against Express 4 request types; the runtime contract is identical.
+	passport.use("university-saml", strategy as unknown as passport.Strategy);
 }
 
 export default passport;

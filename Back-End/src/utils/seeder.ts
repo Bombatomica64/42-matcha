@@ -1,36 +1,176 @@
-import { faker } from "@faker-js/faker";
+/**
+ * Seeds an empty database with believable profiles (500 by default, see server.ts):
+ * - unique usernames and emails, adults of every gender and orientation;
+ * - positions spread around the fallback city (FALLBACK_LOCATION_*, 42 Firenze by default), with
+ *   a few in other Italian cities so distance sorting has something to sort;
+ * - 3 to 7 tags each from a shared list;
+ * - one generated PNG avatar per user, written under uploads/ so it really displays;
+ * - likes, the matches and chat rooms that mutual likes imply, and profile views. Counters and
+ *   fame ratings come from the database triggers, never from here.
+ * Every seeded account uses the password `Password123!` (documented in the README).
+ */
+import { promises as fs } from "node:fs";
+import path from "node:path";
+import zlib from "node:zlib";
+import { env } from "@config/env";
 import bcrypt from "bcrypt";
+import type { PoolClient } from "pg";
 import { pool } from "../database";
+import { logger } from "../server";
+import { UPLOAD_ROOT } from "./upload-storage";
 
-interface UserData {
-	username: string;
-	email: string;
-	firstName: string;
-	lastName: string;
-	password: string;
-	birthDate: Date;
-	gender: string;
-	sexualOrientation: string;
-	bio: string;
-	location: {
-		lat: number;
-		lng: number;
-	};
-	fameRating: number;
-	activated: boolean;
-	profileComplete: boolean;
-	onlineStatus: boolean;
-	lastSeen: Date;
+/** Seeded PRNG (mulberry32), so a seeded database is the same on every machine. */
+class Random {
+	constructor(private state: number) {}
+
+	next(): number {
+		this.state = (this.state + 0x6d2b79f5) | 0;
+		let t = this.state;
+		t = Math.imul(t ^ (t >>> 15), t | 1);
+		t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+	}
+
+	int(min: number, max: number): number {
+		return min + Math.floor(this.next() * (max - min + 1));
+	}
+
+	pick<T>(items: readonly T[]): T {
+		return items[Math.floor(this.next() * items.length)];
+	}
+
+	weighted<T>(options: ReadonlyArray<readonly [number, T]>): T {
+		const total = options.reduce((sum, [weight]) => sum + weight, 0);
+		let roll = this.next() * total;
+		for (const [weight, value] of options) {
+			roll -= weight;
+			if (roll < 0) return value;
+		}
+		return options[options.length - 1][1];
+	}
+
+	/** `count` distinct items (fewer when the list is shorter). */
+	sample<T>(items: readonly T[], count: number): T[] {
+		const copy = [...items];
+		for (let i = copy.length - 1; i > 0; i--) {
+			const j = Math.floor(this.next() * (i + 1));
+			[copy[i], copy[j]] = [copy[j], copy[i]];
+		}
+		return copy.slice(0, count);
+	}
+
+	uuid(): string {
+		const hex = Array.from({ length: 32 }, () => this.int(0, 15).toString(16));
+		hex[12] = "4";
+		hex[16] = ((this.int(0, 15) & 0x3) | 0x8).toString(16);
+		const h = hex.join("");
+		return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+	}
+
+	hex(length: number): string {
+		return Array.from({ length }, () => this.int(0, 15).toString(16)).join("");
+	}
 }
 
-interface City {
-	name: string;
-	lat: number;
-	lng: number;
-}
+const FIRST_NAMES = {
+	male: [
+		"Luca",
+		"Marco",
+		"Giulio",
+		"Matteo",
+		"Andrea",
+		"Davide",
+		"Simone",
+		"Paolo",
+		"Nico",
+		"Tommaso",
+		"Leo",
+		"Samuel",
+		"Omar",
+		"Hugo",
+		"Elias",
+		"Noah",
+		"Adam",
+		"Victor",
+		"Karim",
+		"Pietro",
+	],
+	female: [
+		"Giulia",
+		"Sara",
+		"Chiara",
+		"Elena",
+		"Marta",
+		"Alice",
+		"Sofia",
+		"Anna",
+		"Irene",
+		"Laura",
+		"Nora",
+		"Lea",
+		"Maya",
+		"Ines",
+		"Zoe",
+		"Emma",
+		"Clara",
+		"Aisha",
+		"Noemi",
+		"Bianca",
+	],
+	other: ["Alex", "Sam", "Robin", "Andrea", "Kim", "Jules", "Sasha", "Noa", "Eden", "Ariel"],
+} as const;
 
-// Predefined hashtags for interests
-const HASHTAGS = [
+const LAST_NAMES = [
+	"Rossi",
+	"Russo",
+	"Ferrari",
+	"Esposito",
+	"Bianchi",
+	"Romano",
+	"Colombo",
+	"Ricci",
+	"Marino",
+	"Greco",
+	"Bruno",
+	"Gallo",
+	"Conti",
+	"De Luca",
+	"Costa",
+	"Giordano",
+	"Mancini",
+	"Rizzo",
+	"Lombardi",
+	"Moretti",
+	"Martin",
+	"Dubois",
+	"Garcia",
+	"Silva",
+	"Novak",
+	"Schmidt",
+	"Kaya",
+	"Haddad",
+	"Okafor",
+	"Nguyen",
+];
+
+const BIO_PARTS = [
+	"Weekend hiker and amateur cook.",
+	"Looking for someone to share pizza and bad movies with.",
+	"Coffee first, then conversation.",
+	"I can talk about books for hours.",
+	"Probably at a concert right now.",
+	"Learning the guitar, slowly.",
+	"Dog person, cat tolerant.",
+	"Always planning the next trip.",
+	"Board games and long walks.",
+	"Museum on Sunday, football on Monday.",
+	"Trying every gelato in town.",
+	"Developer by day, climber by night.",
+];
+
+export const SEED_PASSWORD = "Password123!";
+
+const TAGS = [
 	"travel",
 	"photography",
 	"fitness",
@@ -47,7 +187,6 @@ const HASHTAGS = [
 	"sports",
 	"fashion",
 	"nature",
-	"adventure",
 	"coffee",
 	"wine",
 	"food",
@@ -57,509 +196,351 @@ const HASHTAGS = [
 	"cycling",
 	"swimming",
 	"meditation",
-	"netflix",
 	"concerts",
-	"festivals",
 	"books",
 	"writing",
 	"painting",
 	"guitar",
 	"piano",
-	"singing",
-	"comedy",
 	"theater",
 	"museums",
 	"history",
 	"science",
 	"languages",
-	"volunteer",
-	"charity",
+	"volunteering",
 	"dogs",
 	"cats",
-	"animals",
 	"gardening",
-	"diy",
-	"crafts",
+	"vegan",
+	"geek",
+	"piercing",
+	"climbing",
 ];
 
-// Sample bios
-const BIOS = [
-	"Adventure seeker who loves exploring new places and trying new foods. Always up for a good conversation over coffee!",
-	"Fitness enthusiast and yoga lover. Looking for someone who shares my passion for healthy living and outdoor activities.",
-	"Music is my life! I play guitar and love going to concerts. Let's discover new artists together.",
-	"Photographer capturing life's beautiful moments. Would love to have a partner to explore the world with.",
-	"Bookworm and coffee addict. I enjoy deep conversations about everything and nothing.",
-	"Chef by day, Netflix binger by night. I cook with love and laugh often.",
-	"Hiking trails and mountain views are my therapy. Looking for someone to share these adventures.",
-	"Art lover who enjoys visiting museums and galleries. Creative soul seeking artistic connection.",
-	"Tech professional who loves innovation but values real human connections even more.",
-	"Travel enthusiast with a bucket list that keeps growing. Next destination: finding my person!",
-	"Dancer at heart, always moving to the rhythm of life. Let's dance together!",
-	"Wine connoisseur and food lover. I believe the best conversations happen over a good meal.",
-	"Runner who finds peace in morning jogs. Looking for someone who shares my active lifestyle.",
-	"Movie buff who can quote classics and appreciates indie films. Popcorn dates are the best!",
-	"Language learner fascinated by different cultures. Teach me something new!",
-	"Animal lover and volunteer at local shelters. Kindness is attractive.",
-	"Musician who believes in the power of melody to bring people together.",
-	"Outdoor enthusiast who loves camping under the stars. Adventure awaits!",
-	"Foodie always searching for the perfect dish. Let's explore the culinary world together.",
-	"Mindfulness practitioner finding balance in a busy world. Peace and love.",
+const OTHER_CITIES = [
+	{ lat: 41.9028, lng: 12.4964 }, // Rome
+	{ lat: 45.4642, lng: 9.19 }, // Milan
+	{ lat: 44.4949, lng: 11.3426 }, // Bologna
+	{ lat: 40.8518, lng: 14.2681 }, // Naples
+	{ lat: 45.0703, lng: 7.6869 }, // Turin
 ];
 
-// Major cities with coordinates (lat, lng)
-const CITIES: City[] = [
-	{ name: "New York", lat: 40.7128, lng: -74.006 },
-	{ name: "Los Angeles", lat: 34.0522, lng: -118.2437 },
-	{ name: "Chicago", lat: 41.8781, lng: -87.6298 },
-	{ name: "Houston", lat: 29.7604, lng: -95.3698 },
-	{ name: "Phoenix", lat: 33.4484, lng: -112.074 },
-	{ name: "Philadelphia", lat: 39.9526, lng: -75.1652 },
-	{ name: "San Antonio", lat: 29.4241, lng: -98.4936 },
-	{ name: "San Diego", lat: 32.7157, lng: -117.1611 },
-	{ name: "Dallas", lat: 32.7767, lng: -96.797 },
-	{ name: "San Jose", lat: 37.3382, lng: -121.8863 },
-	{ name: "Austin", lat: 30.2672, lng: -97.7431 },
-	{ name: "Jacksonville", lat: 30.3322, lng: -81.6557 },
-	{ name: "San Francisco", lat: 37.7749, lng: -122.4194 },
-	{ name: "Columbus", lat: 39.9612, lng: -82.9988 },
-	{ name: "Indianapolis", lat: 39.7684, lng: -86.1581 },
-	{ name: "Fort Worth", lat: 32.7555, lng: -97.3308 },
-	{ name: "Charlotte", lat: 35.2271, lng: -80.8431 },
-	{ name: "Seattle", lat: 47.6062, lng: -122.3321 },
-	{ name: "Denver", lat: 39.7392, lng: -104.9903 },
-	{ name: "Washington DC", lat: 38.9072, lng: -77.0369 },
-	{ name: "Boston", lat: 42.3601, lng: -71.0589 },
-	{ name: "Nashville", lat: 36.1627, lng: -86.7816 },
-	{ name: "Baltimore", lat: 39.2904, lng: -76.6122 },
-	{ name: "Oklahoma City", lat: 35.4676, lng: -97.5164 },
-	{ name: "Louisville", lat: 38.2527, lng: -85.7585 },
-	{ name: "Portland", lat: 45.5152, lng: -122.6784 },
-	{ name: "Las Vegas", lat: 36.1699, lng: -115.1398 },
-	{ name: "Milwaukee", lat: 43.0389, lng: -87.9065 },
-	{ name: "Albuquerque", lat: 35.0844, lng: -106.6504 },
-	{ name: "Tucson", lat: 32.2226, lng: -110.9747 },
-	{ name: "Fresno", lat: 36.7378, lng: -119.7871 },
-	{ name: "Sacramento", lat: 38.5816, lng: -121.4944 },
-	{ name: "Kansas City", lat: 39.0997, lng: -94.5786 },
-	{ name: "Mesa", lat: 33.4152, lng: -111.8315 },
-	{ name: "Atlanta", lat: 33.749, lng: -84.388 },
-	{ name: "Colorado Springs", lat: 38.8339, lng: -104.8214 },
-	{ name: "Raleigh", lat: 35.7796, lng: -78.6382 },
-	{ name: "Omaha", lat: 41.2565, lng: -95.9345 },
-	{ name: "Miami", lat: 25.7617, lng: -80.1918 },
-	{ name: "Oakland", lat: 37.8044, lng: -122.2712 },
-	{ name: "Tulsa", lat: 36.154, lng: -95.9928 },
-	{ name: "Minneapolis", lat: 44.9778, lng: -93.265 },
-	{ name: "Cleveland", lat: 41.4993, lng: -81.6944 },
-	{ name: "Wichita", lat: 37.6872, lng: -97.3301 },
-	{ name: "Arlington", lat: 32.7357, lng: -97.1081 },
-	{ name: "Tampa", lat: 27.9506, lng: -82.4572 },
-	{ name: "New Orleans", lat: 29.9511, lng: -90.0715 },
-	{ name: "Honolulu", lat: 21.3099, lng: -157.8581 },
-	{ name: "Anaheim", lat: 33.8366, lng: -117.9143 },
-	{ name: "Santa Ana", lat: 33.7455, lng: -117.8677 },
-];
+type Gender = "male" | "female" | "other";
+type Orientation = "heterosexual" | "homosexual" | "bisexual";
 
-class UserSeeder {
-	private createdUsers: string[] = [];
-	private hashtagIds = new Map<string, number>();
+interface SeedUser {
+	id: string;
+	username: string;
+	email: string;
+	firstName: string;
+	lastName: string;
+	birthDate: string;
+	gender: Gender;
+	orientation: Orientation;
+	bio: string;
+	lat: number;
+	lng: number;
+	onlineStatus: boolean;
+	lastSeen: Date;
+}
 
-	constructor() {
-		this.createdUsers = [];
-		this.hashtagIds = new Map();
-	}
+// --- PNG avatars ---------------------------------------------------------------------------
 
-	async initialize(
-		count: number = 500,
-	): Promise<{ usersCreated: number; hashtagsCreated: number }> {
-		try {
-			console.log("🔗 Using existing database connection");
+function pngChunk(type: string, data: Buffer): Buffer {
+	const length = Buffer.alloc(4);
+	length.writeUInt32BE(data.length);
+	const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+	const crc = Buffer.alloc(4);
+	crc.writeUInt32BE(zlib.crc32(body));
+	return Buffer.concat([length, body, crc]);
+}
 
-			// Create hashtags first
-			await this.createHashtags();
-
-			// Create users
-			await this.createUsers(count);
-
-			// Create relationships (likes, matches, blocks)
-			await this.createRelationships();
-
-			console.log("✅ Seeding completed successfully!");
-			console.log(`📊 Created ${this.createdUsers.length} users`);
-
-			return {
-				usersCreated: this.createdUsers.length,
-				hashtagsCreated: this.hashtagIds.size,
-			};
-		} catch (error) {
-			console.error("❌ Seeding failed:", error);
-			throw error;
-		}
-	}
-
-	async createHashtags(): Promise<void> {
-		console.log("🏷️  Creating hashtags...");
-
-		for (const hashtag of HASHTAGS) {
-			try {
-				await pool.query(
-					"INSERT INTO hashtags (name) VALUES ($1) ON CONFLICT (name) DO NOTHING RETURNING id",
-					[hashtag],
-				);
-
-				// Get the ID whether it was inserted or already existed
-				const existingResult = await pool.query("SELECT id FROM hashtags WHERE name = $1", [
-					hashtag,
-				]);
-
-				this.hashtagIds.set(hashtag, existingResult.rows[0].id);
-			} catch (error) {
-				console.error(`Error creating hashtag ${hashtag}:`, error);
-			}
-		}
-
-		console.log(`✅ Created/verified ${this.hashtagIds.size} hashtags`);
-	}
-
-	async createUsers(count: number): Promise<void> {
-		console.log(`👥 Creating ${count} users...`);
-		const saltRounds = 10;
-		const defaultPassword = await bcrypt.hash("Password123!", saltRounds);
-
-		// Generate all user data first
-		const usersData: UserData[] = [];
-		for (let i = 0; i < count; i++) {
-			usersData.push(this.generateUserData(defaultPassword));
-		}
-
-		// Bulk insert users
-		const userIds = await this.bulkInsertUsers(usersData);
-		this.createdUsers = userIds;
-
-		console.log(`✅ Bulk inserted ${userIds.length} users`);
-
-		// Bulk insert hashtags and photos
-		await this.bulkInsertUserHashtags();
-		await this.bulkInsertUserPhotos();
-	}
-
-	async bulkInsertUsers(usersData: UserData[]): Promise<string[]> {
-		const values: string[] = [];
-		const params: (string | Date | number | boolean)[] = [];
-		let paramIndex = 1;
-
-		for (const userData of usersData) {
-			// Build the location as a literal PostGIS function call
-			const locationSql = `ST_SetSRID(ST_MakePoint(${userData.location.lng}, ${userData.location.lat}), 4326)`;
-
-			values.push(`(
-				$${paramIndex}, $${paramIndex + 1}, $${paramIndex + 2}, $${paramIndex + 3}, 
-				$${paramIndex + 4}, $${paramIndex + 5}, $${paramIndex + 6}, $${paramIndex + 7}, 
-				$${paramIndex + 8}, ${locationSql},
-				$${paramIndex + 9}, $${paramIndex + 10}, $${paramIndex + 11}, $${paramIndex + 12}, $${paramIndex + 13}
-			)`);
-
-			params.push(
-				userData.username,
-				userData.email,
-				userData.firstName,
-				userData.lastName,
-				userData.password,
-				userData.birthDate,
-				userData.gender,
-				userData.sexualOrientation,
-				userData.bio,
-				// Note: location is now a literal SQL function, not a parameter
-				userData.fameRating,
-				userData.activated,
-				userData.profileComplete,
-				userData.onlineStatus,
-				userData.lastSeen,
-			);
-
-			paramIndex += 14; // Now we have 14 parameters instead of 16
-		}
-		const query = `
-			INSERT INTO users (
-				username, email, first_name, last_name, password, birth_date,
-				gender, sexual_orientation, bio, location, fame_rating,
-				activated, profile_complete, online_status, last_seen
-			) VALUES ${values.join(", ")}
-			RETURNING id
-		`;
-
-		const result = await pool.query(query, params);
-		return result.rows.map((row) => row.id);
-	}
-
-	async bulkInsertUserHashtags(): Promise<void> {
-		console.log("🏷️ Bulk inserting user hashtags...");
-
-		const values: string[] = [];
-		const params: (string | Date | number | boolean)[] = [];
-		let paramIndex = 1;
-
-		for (const userId of this.createdUsers) {
-			const hashtagCount = Math.floor(Math.random() * 6) + 3;
-			const selectedHashtags = faker.helpers.arrayElements(
-				Array.from(this.hashtagIds.keys()),
-				hashtagCount,
-			);
-
-			for (const hashtagName of selectedHashtags) {
-				values.push(`($${paramIndex}, $${paramIndex + 1})`);
-				params.push(userId, this.hashtagIds.get(hashtagName) || "");
-				paramIndex += 2;
-			}
-		}
-
-		if (values.length > 0) {
-			const query = `
-				INSERT INTO user_hashtags (user_id, hashtag_id) 
-				VALUES ${values.join(", ")}
-				ON CONFLICT DO NOTHING
-			`;
-			await pool.query(query, params);
-		}
-	}
-
-	async bulkInsertUserPhotos(): Promise<void> {
-		console.log("� Bulk inserting user photos...");
-
-		const values: string[] = [];
-		const params: (string | Date | number | boolean)[] = [];
-		let paramIndex = 1;
-
-		for (const userId of this.createdUsers) {
-			values.push(`(
-				$${paramIndex}, $${paramIndex + 1}, $${paramIndex + 2}, $${paramIndex + 3},
-				$${paramIndex + 4}, $${paramIndex + 5}, $${paramIndex + 6}, $${paramIndex + 7}
-			)`);
-
-			params.push(
-				userId,
-				`photo_${userId}_${Date.now()}.jpg`,
-				"profile_picture.jpg",
-				`/uploads/photos/photo_${userId}_${Date.now()}.jpg`,
-				Math.floor(Math.random() * 2000000) + 500000,
-				"image/jpeg",
-				true,
-				1,
-			);
-
-			paramIndex += 8;
-		}
-
-		if (values.length > 0) {
-			const query = `
-				INSERT INTO user_photos (
-					user_id, filename, original_filename, file_path,
-					file_size, mime_type, is_primary, display_order
-				) VALUES ${values.join(", ")}
-			`;
-			await pool.query(query, params);
-		}
-	}
-
-	generateUserData(password: string): UserData {
-		const gender = faker.helpers.arrayElement(["male", "female", "other"]);
-		const sexualOrientation = faker.helpers.arrayElement([
-			"heterosexual",
-			"homosexual",
-			"bisexual",
-		]);
-		const city = faker.helpers.arrayElement(CITIES);
-
-		// Add some randomness to the exact location
-		const latOffset = (Math.random() - 0.5) * 0.2; // ±0.1 degrees
-		const lngOffset = (Math.random() - 0.5) * 0.2;
-
-		return {
-			username:
-				faker.internet
-					.username()
-					.toLowerCase()
-					.replace(/[^a-z0-9_]/g, "") + Math.floor(Math.random() * 1000),
-			email: faker.internet.email().toLowerCase(),
-			firstName: faker.person.firstName(),
-			lastName: faker.person.lastName(),
-			password: password,
-			birthDate: faker.date.birthdate({ min: 18, max: 60, mode: "age" }),
-			gender: gender,
-			sexualOrientation: sexualOrientation,
-			bio: faker.helpers.arrayElement(BIOS),
-			location: {
-				lat: city.lat + latOffset,
-				lng: city.lng + lngOffset,
-			},
-			fameRating: parseFloat((Math.random() * 4 + 1).toFixed(1)), // 1.0 to 5.0
-			activated: true,
-			profileComplete: true,
-			onlineStatus: Math.random() < 0.3, // 30% online
-			lastSeen: faker.date.recent({ days: 30 }),
+/**
+ * A 256x256 avatar: a two-colour background split diagonally with a centred disc, from a
+ * per-user hue. Real PNG bytes, so the upload checks and browsers accept it.
+ */
+export function avatarPng(seed: number): Buffer {
+	const size = 256;
+	const hue = seed % 360;
+	const hsl = (h: number, s: number, l: number): [number, number, number] => {
+		const a = s * Math.min(l, 1 - l);
+		const f = (n: number) => {
+			const k = (n + h / 30) % 12;
+			return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))));
 		};
-	}
-
-	async createRelationships(): Promise<void> {
-		console.log("💕 Creating relationships...");
-
-		const userCount = this.createdUsers.length;
-		const likesCount = Math.floor(userCount * 2); // Each user likes ~2 others on average
-		const matchesCount = Math.floor(userCount * 0.5); // 50% get at least one match
-		const blocksCount = Math.floor(userCount * 0.1); // 10% block someone
-
-		// Bulk create likes
-		await this.bulkCreateLikes(likesCount);
-
-		// Bulk create matches
-		await this.bulkCreateMatches(matchesCount);
-
-		// Bulk create blocks
-		await this.bulkCreateBlocks(blocksCount);
-
-		// Bulk create profile views
-		await this.bulkCreateProfileViews(Math.floor(userCount * 3));
-
-		console.log("✅ Relationships created successfully!");
-	}
-
-	async bulkCreateLikes(count: number): Promise<void> {
-		console.log(`👍 Creating ${count} likes...`);
-
-		const values: string[] = [];
-		const params: (string | Date | number | boolean)[] = [];
-		let paramIndex = 1;
-
-		for (let i = 0; i < count; i++) {
-			const likerId = faker.helpers.arrayElement(this.createdUsers);
-			const likedId = faker.helpers.arrayElement(this.createdUsers);
-
-			if (likerId !== likedId) {
-				values.push(`($${paramIndex}, $${paramIndex + 1}, $${paramIndex + 2})`);
-				params.push(likerId, likedId, true);
-				paramIndex += 3;
-			}
-		}
-
-		if (values.length > 0) {
-			const query = `
-				INSERT INTO user_likes (liker_id, liked_id, is_like) 
-				VALUES ${values.join(", ")}
-				ON CONFLICT DO NOTHING
-			`;
-			await pool.query(query, params);
+		return [f(0), f(8), f(4)];
+	};
+	const bg1 = hsl(hue, 0.55, 0.55);
+	const bg2 = hsl((hue + 40) % 360, 0.55, 0.45);
+	const disc = hsl((hue + 180) % 360, 0.4, 0.85);
+	const raw = Buffer.alloc((size * 3 + 1) * size);
+	for (let y = 0; y < size; y++) {
+		const row = y * (size * 3 + 1);
+		raw[row] = 0; // filter: none
+		for (let x = 0; x < size; x++) {
+			const dx = x - size / 2;
+			const dy = y - size / 2.2;
+			const colour = dx * dx + dy * dy < 60 * 60 ? disc : x + y < size ? bg1 : bg2;
+			raw.set(colour, row + 1 + x * 3);
 		}
 	}
+	const header = Buffer.alloc(13);
+	header.writeUInt32BE(size, 0);
+	header.writeUInt32BE(size, 4);
+	header[8] = 8; // bit depth
+	header[9] = 2; // truecolour RGB
+	return Buffer.concat([
+		Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+		pngChunk("IHDR", header),
+		pngChunk("IDAT", zlib.deflateSync(raw)),
+		pngChunk("IEND", Buffer.alloc(0)),
+	]);
+}
 
-	async bulkCreateMatches(count: number): Promise<void> {
-		console.log(`💖 Creating ${count} potential matches...`);
+// --- data generation -----------------------------------------------------------------------
 
-		const likeValues: string[] = [];
-		const likeParams: (string | Date | number | boolean)[] = [];
-		const matchValues: string[] = [];
-		const matchParams: (string | Date | number | boolean)[] = [];
-		let likeParamIndex = 1;
-		let matchParamIndex = 1;
+/** A point about `maxKm` around (lat, lng). */
+function around(
+	rng: Random,
+	lat: number,
+	lng: number,
+	maxKm: number,
+): { lat: number; lng: number } {
+	const distance = maxKm * Math.sqrt(rng.next());
+	const bearing = rng.next() * 2 * Math.PI;
+	const dLat = (distance / 111.32) * Math.cos(bearing);
+	const dLng = (distance / (111.32 * Math.cos((lat * Math.PI) / 180))) * Math.sin(bearing);
+	return { lat: lat + dLat, lng: lng + dLng };
+}
 
-		for (let i = 0; i < count; i++) {
-			const user1Id = faker.helpers.arrayElement(this.createdUsers);
-			const user2Id = faker.helpers.arrayElement(this.createdUsers);
+function makeUser(rng: Random, index: number): SeedUser {
+	const gender = rng.weighted<Gender>([
+		[46, "male"],
+		[46, "female"],
+		[8, "other"],
+	]);
+	const orientation = rng.weighted<Orientation>([
+		[65, "heterosexual"],
+		[15, "homosexual"],
+		[20, "bisexual"],
+	]);
+	const firstName = rng.pick(FIRST_NAMES[gender]);
+	const lastName = rng.pick(LAST_NAMES);
+	const base = `${firstName}.${lastName}`.toLowerCase().replace(/[^a-z0-9_.]/g, "");
+	const username = `${base.slice(0, 40)}${index}`;
+	const city =
+		index % 7 === 0
+			? rng.pick(OTHER_CITIES)
+			: { lat: env.FALLBACK_LOCATION_LAT, lng: env.FALLBACK_LOCATION_LNG };
+	const position = around(rng, city.lat, city.lng, index % 7 === 0 ? 15 : 40);
+	const online = rng.next() < 0.2;
+	const age = rng.int(18, 60);
+	const birth = new Date(
+		Date.UTC(new Date().getUTCFullYear() - age - 1, rng.int(0, 11), rng.int(1, 28)),
+	);
+	return {
+		id: rng.uuid(),
+		username,
+		email: `${username}@matcha.example`,
+		firstName,
+		lastName,
+		birthDate: birth.toISOString().slice(0, 10),
+		gender,
+		orientation,
+		bio: rng.sample(BIO_PARTS, rng.int(1, 3)).join(" "),
+		lat: position.lat,
+		lng: position.lng,
+		onlineStatus: online,
+		lastSeen: online ? new Date() : new Date(Date.now() - rng.int(1, 30 * 24 * 60) * 60_000),
+	};
+}
 
-			if (user1Id !== user2Id) {
-				// Add mutual likes
-				likeValues.push(`($${likeParamIndex}, $${likeParamIndex + 1}, $${likeParamIndex + 2})`);
-				likeValues.push(`($${likeParamIndex + 3}, $${likeParamIndex + 4}, $${likeParamIndex + 5})`);
-				likeParams.push(user1Id, user2Id, true, user2Id, user1Id, true);
-				likeParamIndex += 6;
+const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
-				// Add match
-				matchValues.push(`($${matchParamIndex}, $${matchParamIndex + 1})`);
-				matchParams.push(user1Id, user2Id);
-				matchParamIndex += 2;
-			}
-		}
-
-		// Insert mutual likes
-		if (likeValues.length > 0) {
-			const likeQuery = `
-				INSERT INTO user_likes (liker_id, liked_id, is_like) 
-				VALUES ${likeValues.join(", ")}
-				ON CONFLICT DO NOTHING
-			`;
-			await pool.query(likeQuery, likeParams);
-		}
-
-		// Insert matches
-		if (matchValues.length > 0) {
-			const matchQuery = `
-				INSERT INTO matches (user1_id, user2_id) 
-				VALUES ${matchValues.join(", ")}
-				ON CONFLICT DO NOTHING
-			`;
-			await pool.query(matchQuery, matchParams);
-		}
-	}
-
-	async bulkCreateBlocks(count: number): Promise<void> {
-		console.log(`🚫 Creating ${count} blocks...`);
-
-		const values: string[] = [];
-		const params: (string | Date | number | boolean)[] = [];
-		let paramIndex = 1;
-
-		for (let i = 0; i < count; i++) {
-			const blockerId = faker.helpers.arrayElement(this.createdUsers);
-			const blockedId = faker.helpers.arrayElement(this.createdUsers);
-
-			if (blockerId !== blockedId) {
-				values.push(`($${paramIndex}, $${paramIndex + 1})`);
-				params.push(blockerId, blockedId);
-				paramIndex += 2;
-			}
-		}
-
-		if (values.length > 0) {
-			const query = `
-				INSERT INTO user_blocks (blocker_id, blocked_id) 
-				VALUES ${values.join(", ")}
-				ON CONFLICT DO NOTHING
-			`;
-			await pool.query(query, params);
-		}
-	}
-
-	async bulkCreateProfileViews(count: number): Promise<void> {
-		console.log(`👀 Creating ${count} profile views...`);
-
-		const values: string[] = [];
-		const params: (string | Date | number | boolean)[] = [];
-		let paramIndex = 1;
-
-		for (let i = 0; i < count; i++) {
-			const viewerId = faker.helpers.arrayElement(this.createdUsers);
-			const viewedId = faker.helpers.arrayElement(this.createdUsers);
-
-			if (viewerId !== viewedId) {
-				values.push(`($${paramIndex}, $${paramIndex + 1})`);
-				params.push(viewerId, viewedId);
-				paramIndex += 2;
-			}
-		}
-
-		if (values.length > 0) {
-			const query = `
-				INSERT INTO profile_views (viewer_id, viewed_id) 
-				VALUES ${values.join(", ")}
-			`;
-			await pool.query(query, params);
-		}
+/** INSERT ... VALUES in chunks that stay under Postgres' parameter limit. */
+async function insertRows(
+	client: PoolClient,
+	sql: (placeholders: string) => string,
+	rows: unknown[][],
+	chunkSize = 1000,
+): Promise<void> {
+	for (let start = 0; start < rows.length; start += chunkSize) {
+		const chunk = rows.slice(start, start + chunkSize);
+		const params: unknown[] = [];
+		const placeholders = chunk
+			.map((row) => {
+				const cells = row.map((value) => {
+					params.push(value);
+					return `$${params.length}`;
+				});
+				return `(${cells.join(", ")})`;
+			})
+			.join(", ");
+		await client.query(sql(placeholders), params);
 	}
 }
 
-// Export the seeder function
 export async function seedUsers(
-	count: number = 500,
+	count = 500,
 ): Promise<{ usersCreated: number; hashtagsCreated: number }> {
-	const seeder = new UserSeeder();
-	return await seeder.initialize(count);
+	const rng = new Random(42);
+	const passwordHash = await bcrypt.hash(SEED_PASSWORD, 10);
+	const users = Array.from({ length: count }, (_, i) => makeUser(rng, i + 1));
+
+	const client = await pool.connect();
+	try {
+		await client.query("BEGIN");
+
+		await insertRows(
+			client,
+			(values) => `
+				INSERT INTO users (id, username, email, first_name, last_name, password, birth_date,
+					gender, sexual_orientation, bio, location, activated, profile_complete,
+					email_verified_at, online_status, last_seen)
+				SELECT v.id::uuid, v.username, v.email, v.first_name, v.last_name, v.password,
+					v.birth_date::date, v.gender, v.orientation, v.bio,
+					ST_SetSRID(ST_MakePoint(v.lng::float8, v.lat::float8), 4326)::geography,
+					true, true, NOW(), v.online::boolean, v.last_seen::timestamp
+				FROM (VALUES ${values}) AS v(id, username, email, first_name, last_name, password,
+					birth_date, gender, orientation, bio, lat, lng, online, last_seen)`,
+			users.map((u) => [
+				u.id,
+				u.username,
+				u.email,
+				u.firstName,
+				u.lastName,
+				passwordHash,
+				u.birthDate,
+				u.gender,
+				u.orientation,
+				u.bio,
+				u.lat,
+				u.lng,
+				u.onlineStatus,
+				u.lastSeen.toISOString(),
+			]),
+			500,
+		);
+
+		const tagIds = new Map<string, number>();
+		for (const name of TAGS) {
+			const result = await client.query<{ id: number }>(
+				`INSERT INTO hashtags (name) VALUES ($1)
+				 ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING id`,
+				[name],
+			);
+			tagIds.set(name, result.rows[0].id);
+		}
+		const userTags = users.flatMap((u) =>
+			rng.sample(TAGS, rng.int(3, 7)).map((tag) => [u.id, tagIds.get(tag)]),
+		);
+		await insertRows(
+			client,
+			(values) =>
+				`INSERT INTO user_hashtags (user_id, hashtag_id)
+				 SELECT v.u::uuid, v.h::int FROM (VALUES ${values}) AS v(u, h) ON CONFLICT DO NOTHING`,
+			userTags,
+		);
+
+		// One real avatar file per user, registered as the profile picture.
+		const photos: unknown[][] = [];
+		for (const [index, u] of users.entries()) {
+			const png = avatarPng(index * 37 + 11);
+			const filename = `${rng.hex(32)}.png`;
+			const directory = path.join(UPLOAD_ROOT, "users", u.id);
+			await fs.mkdir(directory, { recursive: true });
+			await fs.writeFile(path.join(directory, filename), png);
+			photos.push([
+				u.id,
+				filename,
+				path.posix.join("uploads", "users", u.id, filename),
+				png.length,
+			]);
+		}
+		await insertRows(
+			client,
+			(values) =>
+				`INSERT INTO user_photos (user_id, filename, original_filename, file_path, file_size,
+					mime_type, is_primary, display_order)
+				 SELECT v.u::uuid, v.f, 'avatar.png', v.p, v.s::int, 'image/png', true, 0
+				 FROM (VALUES ${values}) AS v(u, f, p, s)`,
+			photos,
+		);
+
+		// Likes: about 8 per user. Mutual likes become matches with a chat room.
+		const likes = new Set<string>();
+		const likeRows: unknown[][] = [];
+		for (const u of users) {
+			for (const other of rng.sample(users, 8)) {
+				const key = `${u.id}>${other.id}`;
+				if (other.id === u.id || likes.has(key)) continue;
+				likes.add(key);
+				likeRows.push([u.id, other.id]);
+			}
+		}
+		await insertRows(
+			client,
+			(values) =>
+				`INSERT INTO user_likes (liker_id, liked_id, is_like)
+				 SELECT v.a::uuid, v.b::uuid, true FROM (VALUES ${values}) AS v(a, b)`,
+			likeRows,
+		);
+		const pairs = new Map<string, [string, string]>();
+		for (const [a, b] of likeRows) {
+			if (typeof a !== "string" || typeof b !== "string") continue;
+			if (likes.has(`${b}>${a}`)) pairs.set(pairKey(a, b), a < b ? [a, b] : [b, a]);
+		}
+		const pairRows = [...pairs.values()];
+		await insertRows(
+			client,
+			(values) =>
+				`INSERT INTO matches (user1_id, user2_id)
+				 SELECT v.a::uuid, v.b::uuid FROM (VALUES ${values}) AS v(a, b)`,
+			pairRows,
+		);
+		await insertRows(
+			client,
+			(values) =>
+				`INSERT INTO chat_rooms (user1_id, user2_id)
+				 SELECT v.a::uuid, v.b::uuid FROM (VALUES ${values}) AS v(a, b)`,
+			pairRows,
+		);
+
+		// Profile views: about 12 per user.
+		const views = users.flatMap((u) =>
+			rng
+				.sample(users, 12)
+				.filter((viewer) => viewer.id !== u.id)
+				.map((viewer) => [
+					viewer.id,
+					u.id,
+					new Date(Date.now() - rng.int(1, 14 * 24 * 60) * 60_000).toISOString(),
+				]),
+		);
+		await insertRows(
+			client,
+			(values) =>
+				`INSERT INTO profile_views (viewer_id, viewed_id, created_at)
+				 SELECT v.a::uuid, v.b::uuid, v.t::timestamp FROM (VALUES ${values}) AS v(a, b, t)`,
+			views,
+		);
+
+		await client.query("COMMIT");
+		logger.info(
+			{
+				users: users.length,
+				likes: likeRows.length,
+				matches: pairRows.length,
+				views: views.length,
+			},
+			"Seeding completed",
+		);
+		return { usersCreated: users.length, hashtagsCreated: tagIds.size };
+	} catch (error) {
+		await client.query("ROLLBACK");
+		logger.error({ err: error }, "Seeding failed");
+		throw error;
+	} finally {
+		client.release();
+	}
 }

@@ -1,21 +1,41 @@
 import { AuthController } from "@controllers/auth.controller";
 import { UserIdentityRepository } from "@repositories/user-identity.repository";
-import { pool } from "../database";
 import { AuthService } from "@services/auth.services";
-import type { Router } from "express";
+import {
+	ACCESS_COOKIE,
+	accessCookieOptions,
+	REFRESH_COOKIE,
+	refreshCookieOptions,
+} from "@utils/cookies";
+import { requireUserId } from "@utils/http";
+import { generateTokenPair } from "@utils/jwt";
+import type { Request, Response, Router } from "express";
 import { Router as createRouter } from "express";
 import passport, { oauthProviders } from "../auth/passport.config";
-import { generateTokenPair } from "@utils/jwt";
+import { pool } from "../database";
+
+/** After a successful OAuth/SAML login: issue our own token pair as cookies and go home. */
+function completeExternalLogin(req: Request, res: Response): void {
+	const user = req.user;
+	if (!user?.id) {
+		res.redirect("/login?error=oauth_failed");
+		return;
+	}
+	// Approximate location for accounts that have none yet (background, never blocks the login).
+	void new AuthService().locateFromIp(user.id, req.ip);
+	const tokens = generateTokenPair({ id: user.id, username: user.username });
+	res.cookie(REFRESH_COOKIE, tokens.refreshToken, refreshCookieOptions);
+	res.cookie(ACCESS_COOKIE, tokens.accessToken, accessCookieOptions);
+	res.redirect("/home");
+}
 
 const authRoutes = (): Router => {
 	const router = createRouter();
 
-	// Create service and controller instances
 	const authService = new AuthService();
 	const authController = new AuthController(authService);
 	const identityRepo = new UserIdentityRepository(pool);
 
-	// Route handlers - bind controller methods to preserve 'this' context
 	router.post("/register", authController.register.bind(authController));
 	router.post("/login", authController.login.bind(authController));
 	router.post("/logout", authController.logout.bind(authController));
@@ -33,34 +53,7 @@ const authRoutes = (): Router => {
 		router.get(
 			"/google/callback",
 			passport.authenticate("google", { failureRedirect: "/login", session: false }),
-			async (_req, res) => {
-				// After successful authentication, issue JWTs similar to login
-				const user = (
-					res.req as unknown as { user?: { id?: string; username?: string; location?: unknown } }
-				).user;
-				if (!user?.id) return res.redirect("/login?error=oauth_failed");
-				const tokens = generateTokenPair({
-					id: user.id,
-					username: user.username as string,
-					location: user.location as unknown as
-						| string
-						| { type: "Point"; coordinates: [number, number] }
-						| undefined,
-				});
-				res.cookie("refreshToken", tokens.refreshToken, {
-					httpOnly: true,
-					secure: process.env.NODE_ENV === "production",
-					sameSite: "strict",
-					maxAge: 7 * 24 * 60 * 60 * 1000,
-				});
-				res.cookie("access_token", tokens.accessToken, {
-					httpOnly: false,
-					secure: process.env.NODE_ENV === "production",
-					sameSite: "lax",
-					maxAge: 15 * 60 * 1000,
-				});
-				return res.redirect("/home");
-			},
+			completeExternalLogin,
 		);
 	}
 
@@ -70,57 +63,23 @@ const authRoutes = (): Router => {
 		router.post(
 			"/university/callback",
 			passport.authenticate("university-saml", { failureRedirect: "/login", session: false }),
-			async (_req, res) => {
-				const user = (
-					res.req as unknown as { user?: { id?: string; username?: string; location?: unknown } }
-				).user;
-				if (!user?.id) return res.redirect("/login?error=oauth_failed");
-				const tokens = generateTokenPair({
-					id: user.id,
-					username: user.username as string,
-					location: user.location as unknown as
-						| string
-						| { type: "Point"; coordinates: [number, number] }
-						| undefined,
-				});
-				res.cookie("refreshToken", tokens.refreshToken, {
-					httpOnly: true,
-					secure: process.env.NODE_ENV === "production",
-					sameSite: "strict",
-					maxAge: 7 * 24 * 60 * 60 * 1000,
-				});
-				res.cookie("access_token", tokens.accessToken, {
-					httpOnly: false,
-					secure: process.env.NODE_ENV === "production",
-					sameSite: "lax",
-					maxAge: 15 * 60 * 1000,
-				});
-				return res.redirect("/home");
-			},
+			completeExternalLogin,
 		);
 	}
 
-	// Protected: List linked identities/providers for current user
+	// Linked identities/providers of the current user
 	router.get("/identities", async (_req, res) => {
-		try {
-			const current = res.locals.user;
-			if (!current?.id) {
-				return res.status(401).json({ message: "Unauthorized" });
-			}
-			const identities = await identityRepo.listForUser(current.id);
-			// Map to response-friendly structure
-			const data = identities.map((i) => ({
+		const identities = await identityRepo.listForUser(requireUserId(res));
+		res.json({
+			identities: identities.map((i) => ({
 				id: i.id,
 				provider_key: i.provider_key,
 				provider_name: i.provider_name,
 				provider_user_id: i.provider_user_id,
 				email: i.email,
 				created_at: i.created_at,
-			}));
-			return res.json({ identities: data });
-		} catch (_e) {
-			return res.status(500).json({ message: "Failed to fetch identities" });
-		}
+			})),
+		});
 	});
 
 	return router;

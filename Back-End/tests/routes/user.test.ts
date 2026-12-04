@@ -73,7 +73,6 @@ describe("User Routes", () => {
 	describe("PUT /users/profile", () => {
 		it("should replace entire user profile with complete data", async () => {
 			const completeProfileData = {
-				username: "updateduser",
 				email: "updated@example.com",
 				birth_date: "1990-01-01",
 				bio: "This is my updated bio",
@@ -85,9 +84,6 @@ describe("User Routes", () => {
 					latitude: 40.7128,
 					longitude: -74.006,
 				},
-				location_manual: false,
-				fame_rating: 3,
-				profile_complete: true,
 			};
 
 			const response = await request(app)

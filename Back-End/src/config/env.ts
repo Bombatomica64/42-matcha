@@ -1,40 +1,55 @@
 import process from "node:process";
 import { config } from "dotenv";
 
-// Load environment variables
-config();
+config({ quiet: true });
+
+const NODE_ENV = process.env.NODE_ENV || "development";
+const isTest = NODE_ENV === "test";
+
+/**
+ * A secret the server cannot run without. Tests get a fixed throwaway value; every other
+ * environment must set it, or the process stops here with a clear message.
+ */
+function requiredSecret(name: string): string {
+	const value = process.env[name];
+	if (value && value.length >= 16) return value;
+	if (isTest) return value || `test-${name.toLowerCase()}-not-for-production`;
+	throw new Error(
+		`${name} is ${value ? "too short (need at least 16 characters)" : "not set"}. ` +
+			`Set it in Back-End/.env (see .env.example), e.g. ${name}=$(openssl rand -hex 32)`,
+	);
+}
 
 export const env = {
-	NODE_ENV: process.env.NODE_ENV || "development",
+	NODE_ENV,
 	PORT: Number(process.env.PORT) || 3000,
 	HOST: process.env.HOST || "localhost",
 
-	// Database
 	DATABASE_URL: process.env.DATABASE_URL || "",
+	REDIS_URL: process.env.REDIS_URL || "redis://redis:6379",
 
-	// JWT
-	JWT_SECRET: process.env.JWT_SECRET || "",
+	JWT_SECRET: requiredSecret("JWT_SECRET"),
+	SESSION_SECRET: requiredSecret("SESSION_SECRET"),
 
-	// CORS
-	CORS_ORIGIN: process.env.CORS_ORIGIN || "http://localhost:3000",
-
-	// API
+	// Frontend origin: CORS and links in emails
+	CORS_ORIGIN: process.env.CORS_ORIGIN || "http://localhost:4200",
 	API_URL: process.env.API_URL || "http://localhost:3000",
 
-	// Bcrypt
 	BCRYPT_SALT_ROUNDS: Number(process.env.BCRYPT_SALT_ROUNDS) || 12,
 
-	// Google OAuth
+	// Approximate location from the login IP (users who never set one). Private and loopback
+	// addresses, and any lookup failure, fall back to this point (default: 42 Firenze).
+	GEOIP_LOOKUP: (process.env.GEOIP_LOOKUP ?? (isTest ? "false" : "true")) === "true",
+	FALLBACK_LOCATION_LAT: Number(process.env.FALLBACK_LOCATION_LAT) || 43.7696,
+	FALLBACK_LOCATION_LNG: Number(process.env.FALLBACK_LOCATION_LNG) || 11.2558,
+
 	GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID || "",
 	GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET || "",
 	GOOGLE_CALLBACK_URL: process.env.GOOGLE_CALLBACK_URL || "/auth/google/callback",
 
-	// University SAML
 	UNIVERSITY_SAML_ENTRY_POINT: process.env.UNIVERSITY_SAML_ENTRY_POINT || "",
 	UNIVERSITY_SAML_ISSUER: process.env.UNIVERSITY_SAML_ISSUER || "matcha-app",
-	UNIVERSITY_SAML_CALLBACK_URL: process.env.UNIVERSITY_SAML_CALLBACK_URL || "/auth/university/callback",
+	UNIVERSITY_SAML_CALLBACK_URL:
+		process.env.UNIVERSITY_SAML_CALLBACK_URL || "/auth/university/callback",
 	UNIVERSITY_SAML_CERT: process.env.UNIVERSITY_SAML_CERT || "",
-
-	// Session Secret
-	SESSION_SECRET: process.env.SESSION_SECRET || "your-super-secret-session-key",
 } as const;

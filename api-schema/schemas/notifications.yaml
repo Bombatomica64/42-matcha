@@ -9,8 +9,24 @@ components:
   schemas:
     NotificationType:
       type: string
-      enum: [LIKE, PROFILE_VIEW, MATCH, UNLIKE]
-      description: Type of notification
+      enum: [LIKE, PROFILE_VIEW, MATCH, UNLIKE, MESSAGE]
+      description: |
+        LIKE: someone liked you. PROFILE_VIEW: someone viewed your profile. MATCH: a like made
+        you connected (sent to both). UNLIKE: a connected user took their like back. MESSAGE: a
+        new chat message. Nothing is created or listed when either user blocked the other.
+
+    NotificationActor:
+      type: object
+      required: [id, name, main_photo_url]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: The actor's username
+        main_photo_url:
+          type: [string, 'null']
 
     Notification:
       type: object
@@ -26,11 +42,13 @@ components:
           type: string
           format: uuid
           description: User who triggered the notification
+        actor:
+          description: The user who triggered it (null if the account is gone)
+          oneOf:
+            - $ref: '#/components/schemas/NotificationActor'
+            - type: 'null'
         type:
           $ref: '#/components/schemas/NotificationType'
-        message:
-          type: string
-          description: Readable message generated server or client side
         read_at:
           type: string
           format: date-time
@@ -43,10 +61,11 @@ components:
         metadata:
           type: object
           additionalProperties: true
+          description: MATCH and MESSAGE carry `chat_room_id`; MESSAGE also `message_id`
         created_at:
           type: string
           format: date-time
-      required: [id, user_id, type, status, created_at]
+      required: [id, user_id, actor, type, status, created_at]
 
     NotificationListResponse:
       type: object

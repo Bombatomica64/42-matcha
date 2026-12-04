@@ -47,25 +47,31 @@ paths:
     $ref: './schemas/user.yaml#/paths/setMainPhoto'
 
   
-  # User interactions
+  # The caller's lists (registered before /users/{id} in the router)
+  /users/me/visitors:
+    $ref: './schemas/user.yaml#/paths/meVisitors'
+  /users/me/likers:
+    $ref: './schemas/user.yaml#/paths/meLikers'
+  /users/me/matches:
+    $ref: './schemas/user.yaml#/paths/meMatches'
+
+  # Other users and interactions
   /users/{id}:
     $ref: './schemas/user.yaml#/paths/userById'
   /users/{id}/like:
     $ref: './schemas/user.yaml#/paths/likeUser'
   /users/{id}/block:
     $ref: './schemas/user.yaml#/paths/blockUser'
-  /users/matches:
-    $ref: './schemas/user.yaml#/paths/userMatches'
-  
-  # User relationship lists (private to user)
-  /users/likes:
-    $ref: './schemas/user.yaml#/paths/userLikes'
-  /users/blocks:
-    $ref: './schemas/user.yaml#/paths/userBlocks'
+  /users/{id}/report:
+    $ref: './schemas/user.yaml#/paths/reportUser'
 
   # Hashtags endpoints
   /hashtags:
     $ref: './schemas/hashtags.yaml#/paths/hashtags'
+  /hashtags/search:
+    $ref: './schemas/hashtags.yaml#/paths/hashtagSearch'
+  /hashtags/me:
+    $ref: './schemas/hashtags.yaml#/paths/hashtagMine'
   /hashtags/{id}:
     $ref: './schemas/hashtags.yaml#/paths/hashtagById'
 
@@ -107,8 +113,12 @@ components:
       $ref: './schemas/user.yaml#/components/schemas/User'
     userProfilePatchRequest:
       $ref: './schemas/user.yaml#/components/schemas/UserProfilePatchRequest'
-    SuccessfulLikeResponse:
-      $ref: './schemas/user.yaml#/components/schemas/SuccessfulLikeResponse'
+    LikeResponse:
+      $ref: './schemas/user.yaml#/components/schemas/LikeResponse'
+    Relation:
+      $ref: './schemas/user.yaml#/components/schemas/Relation'
+    UserSummary:
+      $ref: './schemas/user.yaml#/components/schemas/UserSummary'
     # Reference photo schemas
     photo:
       $ref: './schemas/photos.yaml#/components/schemas/Photo'

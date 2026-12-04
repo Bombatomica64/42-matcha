@@ -1,173 +1,55 @@
-import type { components } from "@generated/typescript/api";
 import type { ChatService } from "@services/chat.services";
+import { badRequest, bodyObject, parseUuidParam, requireUserId } from "@utils/http";
+import { NotificationEmitter } from "@utils/notification-emitter";
 import type { Request, Response } from "express";
-import { logger } from "../server";
+import { emitNewMessage, parseChatMessage } from "../sockets/chat.sockets";
 import { buildBaseUrl, extractPaginationQuery } from "../utils/pagination";
 
-type ErrorResponse = components["schemas"]["ErrorResponse"];
-type SuccessResponse = components["schemas"]["SuccessResponse"];
-type ChatRoom = components["schemas"]["ChatRoom"];
-
+/**
+ * Chat over REST. Access rules live in ChatService (members only, and only while connected);
+ * its HttpErrors are rendered by the global error handler.
+ */
 export class ChatController {
-	private chatService: ChatService;
+	constructor(private chatService: ChatService) {}
 
-	constructor(chatService: ChatService) {
-		this.chatService = chatService;
-	}
-
-	/**
-	 * Get all chat rooms for the authenticated user
-	 */
 	public async getUserChats(_req: Request, res: Response): Promise<void> {
-		const userId = res.locals.user?.id;
-
-		if (!userId) {
-			res.status(401).json({
-				error: "Unauthorized access",
-				message: "You must be logged in to access this resource",
-			} as ErrorResponse);
-			return;
-		}
-
-		try {
-			const chatRooms = await this.chatService.getUserChatRooms(userId);
-			res.json(chatRooms as ChatRoom[]);
-		} catch (error) {
-			logger.error(`Error fetching user chats: ${error}`);
-			res.status(500).json({
-				error: "Internal server error",
-				message: "Failed to fetch chat rooms",
-			} as ErrorResponse);
-		}
+		const userId = requireUserId(res);
+		res.json(await this.chatService.getUserChatRooms(userId));
 	}
 
-	/**
-	 * Get a specific chat room by ID
-	 */
 	public async getChatById(req: Request, res: Response): Promise<void> {
-		const { id: chatRoomId } = req.params;
-		const userId = res.locals.user?.id;
-
-		if (!userId) {
-			res.status(401).json({
-				error: "Unauthorized access",
-				message: "You must be logged in to access this resource",
-			} as ErrorResponse);
-			return;
-		}
-
-		try {
-			const chatRoom = await this.chatService.getChatRoomById(chatRoomId, userId);
-
-			if (!chatRoom) {
-				res.status(404).json({
-					error: "Chat room not found",
-					message: "The specified chat room does not exist",
-					code: "NOT_FOUND",
-				} as ErrorResponse);
-				return;
-			}
-
-			res.json(chatRoom);
-		} catch (error) {
-			logger.error(`Error fetching chat room: ${error}`);
-			res.status(500).json({
-				error: "Internal server error",
-				message: "Failed to fetch chat room",
-			} as ErrorResponse);
-		}
+		const userId = requireUserId(res);
+		const roomId = parseUuidParam(req.params.id, "Chat room");
+		res.json(await this.chatService.getChatRoomById(roomId, userId));
 	}
 
-	/**
-	 * Get all messages in a chat room with pagination
-	 */
 	public async getChatMessages(req: Request, res: Response): Promise<void> {
-		const { id: chatRoomId } = req.params;
-		const userId = res.locals.user?.id;
-
-		if (!userId) {
-			res.status(401).json({
-				error: "Unauthorized access",
-				message: "You must be logged in to access this resource",
-				code: "UNAUTHORIZED",
-			} as ErrorResponse);
-			return;
-		}
-
-		try {
-			// Extract pagination parameters using the utility
-			const pagination = extractPaginationQuery(req);
-			const baseUrl = buildBaseUrl(req);
-
-			const messages = await this.chatService.getChatMessages(
-				chatRoomId,
-				userId,
-				pagination,
-				baseUrl,
-			);
-
-			res.json(messages);
-		} catch (error) {
-			if (error instanceof Error && error.message === "Chat room not found") {
-				res.status(404).json({
-					error: "Chat room not found",
-					message: "The specified chat room does not exist",
-					code: "NOT_FOUND",
-				} as ErrorResponse);
-				return;
-			}
-
-			if (error instanceof Error && error.message === "Access denied") {
-				res.status(403).json({
-					error: "Access denied",
-					message: "You don't have permission to access this chat room",
-				} as ErrorResponse);
-				return;
-			}
-
-			logger.error(`Error fetching chat messages: ${error}`);
-			res.status(500).json({
-				error: "Internal server error",
-				message: "Failed to fetch chat messages",
-			} as ErrorResponse);
-		}
+		const userId = requireUserId(res);
+		const roomId = parseUuidParam(req.params.id, "Chat room");
+		const pagination = extractPaginationQuery(req);
+		res.json(await this.chatService.getChatMessages(roomId, userId, pagination, buildBaseUrl(req)));
 	}
 
-	/**
-	 * Delete a chat room
-	 */
+	/** Send a text message over REST (same rules and notification as the socket `message`). */
+	public async sendMessage(req: Request, res: Response): Promise<void> {
+		const userId = requireUserId(res);
+		const roomId = parseUuidParam(req.params.id, "Chat room");
+		const parsed = parseChatMessage({ ...bodyObject(req.body), chat_room_id: roomId });
+		if ("error" in parsed) throw badRequest(parsed.error);
+		const { message, recipientId } = await this.chatService.sendMessage(
+			roomId,
+			userId,
+			parsed.message,
+		);
+		emitNewMessage(roomId, message);
+		await NotificationEmitter.message(recipientId, userId, roomId, message.id);
+		res.status(201).json(message);
+	}
+
 	public async deleteChatById(req: Request, res: Response): Promise<void> {
-		const { id: chatRoomId } = req.params;
-		const userId = res.locals.user?.id;
-
-		if (!userId) {
-			res.status(401).json({
-				error: "Unauthorized access",
-				message: "You must be logged in to access this resource",
-			} as ErrorResponse);
-			return;
-		}
-
-		try {
-			const deleted = await this.chatService.deleteChatRoom(chatRoomId, userId);
-
-			if (!deleted) {
-				res.status(404).json({
-					error: "Chat room not found",
-					message: "The specified chat room does not exist",
-				} as ErrorResponse);
-				return;
-			}
-
-			res.status(204).json({
-				message: "Chat room deleted successfully",
-			} as SuccessResponse);
-		} catch (error) {
-			logger.error(`Error deleting chat room: ${error}`);
-			res.status(500).json({
-				error: "Internal server error",
-				message: "Failed to delete chat room",
-			} as ErrorResponse);
-		}
+		const userId = requireUserId(res);
+		const roomId = parseUuidParam(req.params.id, "Chat room");
+		await this.chatService.deleteChatRoom(roomId, userId);
+		res.status(204).end();
 	}
 }

@@ -1,106 +1,74 @@
-import { env } from "node:process";
-import jwt, { type Secret } from "jsonwebtoken";
+import { env } from "@config/env";
+import jwt from "jsonwebtoken";
 
-const JWT_SECRET = env.JWT_SECRET as Secret;
-
-if (!JWT_SECRET) {
-	throw new Error("JWT_SECRET environment variable is required");
-}
+const ACCESS_TTL_SECONDS = 15 * 60;
+const REFRESH_TTL_SECONDS = 7 * 24 * 60 * 60;
 
 export interface JwtPayload {
 	userId: string;
 	username: string;
-	type?: "access" | "refresh"; // Add token type
-	location?:
-		| {
-				type: "Point";
-				coordinates: [number, number]; // [longitude, latitude]
-		  }
-		| string;
-	iat?: number; // issued at
-	exp?: number; // expiration
+	type: "access" | "refresh";
+	iat?: number;
+	exp?: number;
+}
+
+function isJwtPayload(value: unknown): value is JwtPayload {
+	if (typeof value !== "object" || value === null) return false;
+	const { userId, username, type } = value as Record<string, unknown>;
+	return (
+		typeof userId === "string" &&
+		typeof username === "string" &&
+		(type === "access" || type === "refresh")
+	);
 }
 
 export function signJwt(
 	payload: Omit<JwtPayload, "iat" | "exp">,
-	expiresIn: number = 15 * 60, // 15 minutes in seconds for access tokens
+	expiresIn: number = ACCESS_TTL_SECONDS,
 ): string {
-	return jwt.sign(payload, JWT_SECRET, { expiresIn });
+	return jwt.sign(payload, env.JWT_SECRET, { expiresIn });
 }
 
-export function signRefreshToken(
-	payload: Omit<JwtPayload, "iat" | "exp" | "type">,
-	expiresIn: number = 7 * 24 * 60 * 60, // 7 days in seconds
-): string {
-	const refreshPayload = { ...payload, type: "refresh" as const };
-	return jwt.sign(refreshPayload, JWT_SECRET, { expiresIn });
-}
-
+/** Verify signature and expiry; null when invalid. */
 export function verifyJwt(token: string): JwtPayload | null {
 	try {
-		const decoded = jwt.verify(token, JWT_SECRET);
-		return decoded as JwtPayload;
+		const decoded = jwt.verify(token, env.JWT_SECRET);
+		return isJwtPayload(decoded) ? decoded : null;
 	} catch {
 		return null;
 	}
 }
 
+/** Decode WITHOUT verifying (used to tell an expired token from a forged one). */
 export function decodeJwt(token: string): JwtPayload | null {
 	try {
-		return jwt.decode(token) as JwtPayload;
+		const decoded = jwt.decode(token);
+		return isJwtPayload(decoded) ? decoded : null;
 	} catch {
 		return null;
 	}
 }
 
-export function generateAuthToken(user: {
+interface TokenSubject {
 	id: string;
 	username: string;
-	location?:
-		| {
-				type: "Point";
-				coordinates: [number, number];
-		  }
-		| string;
-}): string {
-	const payload: Omit<JwtPayload, "iat" | "exp" | "type"> = {
-		userId: user.id,
-		username: user.username,
-		location: user.location,
-	};
-
-	return signJwt({ ...payload, type: "access" });
 }
 
-export function generateRefreshToken(user: {
-	id: string;
-	username: string;
-	location?:
-		| {
-				type: "Point";
-				coordinates: [number, number];
-		  }
-		| string;
-}): string {
-	const payload: Omit<JwtPayload, "iat" | "exp" | "type"> = {
-		userId: user.id,
-		username: user.username,
-		location: user.location,
-	};
-
-	return signRefreshToken(payload);
+export function generateAuthToken(user: TokenSubject): string {
+	return signJwt({ userId: user.id, username: user.username, type: "access" });
 }
 
-export function generateTokenPair(user: {
-	id: string;
-	username: string;
-	location?:
-		| {
-				type: "Point";
-				coordinates: [number, number];
-		  }
-		| string;
-}): { accessToken: string; refreshToken: string } {
+export function generateRefreshToken(user: TokenSubject): string {
+	return signJwt(
+		{ userId: user.id, username: user.username, type: "refresh" },
+		REFRESH_TTL_SECONDS,
+	);
+}
+
+export function generateTokenPair(user: TokenSubject): {
+	accessToken: string;
+	refreshToken: string;
+} {
 	return {
 		accessToken: generateAuthToken(user),
 		refreshToken: generateRefreshToken(user),
@@ -109,13 +77,6 @@ export function generateTokenPair(user: {
 
 export function refreshAccessToken(refreshToken: string): string | null {
 	const payload = verifyJwt(refreshToken);
-	if (!payload || payload.type !== "refresh") {
-		return null;
-	}
-
-	// Remove old timestamps and type, create new access token
-	// eslint-disable-next-line @typescript-eslint/no-unused-vars
-	const { iat: _iat, exp: _exp, type: _type, ...userPayload } = payload;
-
-	return signJwt({ ...userPayload, type: "access" });
+	if (!payload || payload.type !== "refresh") return null;
+	return signJwt({ userId: payload.userId, username: payload.username, type: "access" });
 }

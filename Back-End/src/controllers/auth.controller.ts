@@ -1,422 +1,198 @@
-import { env } from "@config/env";
 import type { components } from "@generated/typescript/api";
+import type { Gender, SexualOrientation } from "@models/user.entity";
 import type { AuthService } from "@services/auth.services";
+import {
+	ACCESS_COOKIE,
+	accessCookieOptions,
+	REFRESH_COOKIE,
+	readCookie,
+	refreshCookieOptions,
+} from "@utils/cookies";
+import { badRequest, bodyObject, requireUserId, sendError } from "@utils/http";
 import { ValidationSchemas } from "@utils/validation";
 import type { Request, Response } from "express";
-import { logger } from "../server";
 
-type RegisterRequest = components["schemas"]["RegisterRequest"];
 type RegisterResponse = components["schemas"]["RegisterResponse"];
-type LoginRequest = components["schemas"]["LoginRequest"];
 type LoginResponse = components["schemas"]["LoginResponse"];
 type LogoutResponse = components["schemas"]["LogoutResponse"];
-type verifyEmailResponse = components["schemas"]["verifyEmailResponse"];
+type VerifyEmailResponse = components["schemas"]["verifyEmailResponse"];
 type ResetPasswordResponse = components["schemas"]["ResetPasswordResponse"];
-type ErrorResponse = components["schemas"]["ErrorResponse"];
+
+const GENDERS: readonly Gender[] = ["male", "female", "other"];
+const ORIENTATIONS: readonly (SexualOrientation | "other")[] = [
+	"heterosexual",
+	"homosexual",
+	"bisexual",
+	"other",
+];
+
+function requiredString(body: Record<string, unknown>, key: string, maxLength = 255): string {
+	const value = body[key];
+	if (typeof value !== "string" || value.trim() === "") {
+		throw badRequest("Missing required fields");
+	}
+	if (value.length > maxLength) throw badRequest(`'${key}' is too long`);
+	return value.trim();
+}
+
+function finiteNumber(value: unknown): number | undefined {
+	return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
 
 export class AuthController {
-	private authService: AuthService;
+	constructor(private authService: AuthService) {}
 
-	constructor(authService: AuthService) {
-		this.authService = authService;
-	}
-
-	/**
-	 * Handle user registration
-	 */
 	async register(req: Request, res: Response): Promise<void> {
-		try {
-			const registerData: RegisterRequest = req.body;
-
-			// Validate required fields
-			if (
-				!registerData.username ||
-				!registerData.email ||
-				!registerData.password ||
-				!registerData.first_name ||
-				!registerData.last_name ||
-				!registerData.birth_date ||
-				!registerData.gender ||
-				!registerData.sexual_orientation
-			) {
-				const errorResponse: ErrorResponse = {
-					error: "Bad Request",
-					message: "Missing required fields",
-					code: "VALIDATION_ERROR",
-				};
-				res.status(400).json(errorResponse);
-				return;
-			}
-
-			// Validate email format
-			if (!ValidationSchemas.validateEmail(registerData.email)) {
-				const errorResponse: ErrorResponse = {
-					error: "Bad Request",
-					message: "Invalid email format",
-					code: "INVALID_EMAIL",
-				};
-				res.status(400).json(errorResponse);
-				return;
-			}
-
-			// Validate password strength
-			if (!ValidationSchemas.validatePassword(registerData.password)) {
-				const errorResponse: ErrorResponse = {
-					error: "Bad Request",
-					message: "Password must be at least 8 characters with uppercase, lowercase, and number",
-					code: "INVALID_PASSWORD",
-				};
-				res.status(400).json(errorResponse);
-				return;
-			}
-
-			// Validate username format
-			if (!ValidationSchemas.validateUsername(registerData.username)) {
-				const errorResponse: ErrorResponse = {
-					error: "Bad Request",
-					message: "Username must be 3-20 characters, alphanumeric and underscore only",
-					code: "INVALID_USERNAME",
-				};
-				res.status(400).json(errorResponse);
-				return;
-			}
-
-			// Convert API request to service data
-			const userData = {
-				username: registerData.username,
-				email: registerData.email,
-				password: registerData.password,
-				first_name: registerData.first_name,
-				last_name: registerData.last_name,
-				birth_date: new Date(registerData.birth_date),
-				bio: registerData.bio,
-				gender: registerData.gender,
-				sexual_orientation: registerData.sexual_orientation,
-				location:
-					registerData.location?.lat && registerData.location?.lng
-						? {
-								type: "Point" as const,
-								coordinates: [registerData.location.lng, registerData.location.lat] as [
-									number,
-									number,
-								],
-							}
-						: undefined,
-				location_manual: registerData.location_manual ?? false,
-			};
-
-			// Register user using service
-			const newUser = await this.authService.registerUser(userData);
-
-			const successResponse: RegisterResponse = {
-				message: "User registered successfully",
-				user_id: newUser.id,
-			};
-
-			res.status(201).json(successResponse);
-		} catch (error) {
-			logger.error(`Registration error: ${error}`);
-
-			const errorResponse: ErrorResponse = {
-				error: "Bad Request",
-				message: error instanceof Error ? error.message : "Registration failed",
-				code: "REGISTRATION_FAILED",
-			};
-
-			res.status(400).json(errorResponse);
+		const body = bodyObject(req.body);
+		const username = requiredString(body, "username", 20);
+		const email = requiredString(body, "email", 100);
+		const firstName = requiredString(body, "first_name", 50);
+		const lastName = requiredString(body, "last_name", 50);
+		const birthDateRaw = requiredString(body, "birth_date", 30);
+		const gender = GENDERS.find((g) => g === body.gender);
+		const orientation = ORIENTATIONS.find((o) => o === body.sexual_orientation);
+		if (typeof body.password !== "string" || !gender || !orientation) {
+			throw badRequest("Missing required fields");
 		}
-	}
-
-	/**
-	 * Handle user login
-	 */
-	async login(req: Request, res: Response): Promise<void> {
-		try {
-			const loginData: LoginRequest = req.body;
-
-			if (!loginData.email_or_username || !loginData.password) {
-				const errorResponse: ErrorResponse = {
-					error: "Bad Request",
-					message: "Email/username and password are required",
-					code: "VALIDATION_ERROR",
-				};
-				res.status(400).json(errorResponse);
-				return;
-			}
-
-			const result = await this.authService.loginUser(
-				loginData.email_or_username,
-				loginData.password,
+		if (!ValidationSchemas.validateEmail(email)) {
+			throw badRequest("Invalid email format", "INVALID_EMAIL");
+		}
+		if (!ValidationSchemas.validateUsername(username)) {
+			throw badRequest(
+				"Username must be 3-20 characters, alphanumeric and underscore only",
+				"INVALID_USERNAME",
 			);
-			const id = result?.user.id;
-
-			// If login failed
-
-			if (!result || !id) {
-				const errorResponse: ErrorResponse = {
-					error: "Unauthorized",
-					message: "Invalid credentials",
-					code: "INVALID_CREDENTIALS",
-				};
-				res.status(401).json(errorResponse);
-				return;
-			}
-
-			const successResponse: LoginResponse = {
-				message: "Login successful",
-				token: result.accessToken,
-				user_id: id,
-			};
-
-			// HttpOnly refresh token (long-lived)
-			res.cookie("refreshToken", result.refreshToken, {
-				httpOnly: true,
-				secure: env.NODE_ENV === "production",
-				sameSite: "strict",
-				maxAge: 7 * 24 * 60 * 60 * 1000,
-			});
-
-			// Access token also as cookie for SSR prefetch (short-lived, NOT httpOnly so client can mirror if needed)
-			res.cookie("access_token", result.accessToken, {
-				httpOnly: false,
-				secure: env.NODE_ENV === "production",
-				sameSite: "lax",
-				maxAge: 15 * 60 * 1000, // 15 minutes
-			});
-
-			res.status(200).json(successResponse);
-		} catch (error) {
-			logger.error(`Login error: ${error}`);
-
-			const errorResponse: ErrorResponse = {
-				error: "Unauthorized",
-				message: error instanceof Error ? error.message : "Login failed",
-				code: "LOGIN_FAILED",
-			};
-
-			res.status(401).json(errorResponse);
 		}
+		const birthDate = new Date(birthDateRaw);
+		if (Number.isNaN(birthDate.getTime()) || birthDate > new Date()) {
+			throw badRequest("Invalid birth date", "INVALID_BIRTH_DATE");
+		}
+		const bio = typeof body.bio === "string" ? body.bio.slice(0, 500) : undefined;
+
+		const rawLocation =
+			typeof body.location === "object" && body.location !== null ? body.location : {};
+		const lat = finiteNumber("lat" in rawLocation ? rawLocation.lat : undefined);
+		const lng = finiteNumber("lng" in rawLocation ? rawLocation.lng : undefined);
+		const hasLocation =
+			lat !== undefined && lng !== undefined && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+
+		const newUser = await this.authService.registerUser({
+			username,
+			email,
+			password: body.password,
+			first_name: firstName,
+			last_name: lastName,
+			birth_date: birthDate,
+			bio,
+			gender,
+			sexual_orientation: orientation,
+			location: hasLocation ? { type: "Point", coordinates: [lng, lat] } : undefined,
+			location_manual: hasLocation && body.location_manual === true,
+		});
+
+		const response: RegisterResponse = {
+			message: "User registered successfully",
+			user_id: newUser.id,
+		};
+		res.status(201).json(response);
 	}
 
-	/**
-	 * Handle token refresh
-	 */
+	async login(req: Request, res: Response): Promise<void> {
+		const body = bodyObject(req.body);
+		const login = body.email_or_username;
+		const password = body.password;
+		if (typeof login !== "string" || !login || typeof password !== "string" || !password) {
+			throw badRequest("Email/username and password are required");
+		}
+
+		const result = await this.authService.loginUser(login, password, req.ip);
+		if (!result) {
+			sendError(res, 401, "INVALID_CREDENTIALS", "Invalid credentials");
+			return;
+		}
+
+		res.cookie(REFRESH_COOKIE, result.refreshToken, refreshCookieOptions);
+		res.cookie(ACCESS_COOKIE, result.accessToken, accessCookieOptions);
+		const response: LoginResponse = {
+			message: "Login successful",
+			token: result.accessToken,
+			user_id: result.user.id,
+		};
+		res.status(200).json(response);
+	}
+
+	/** New access token from the refresh cookie (or the `x-refresh-token` header). */
 	async refreshToken(req: Request, res: Response): Promise<void> {
-		try {
-			// Get refresh token from cookie or header
-			const refreshToken = req.cookies?.refreshToken || req.headers["x-refresh-token"];
-
-			if (!refreshToken) {
-				const errorResponse: ErrorResponse = {
-					error: "Unauthorized",
-					message: "Refresh token is required",
-					code: "TOKEN_REQUIRED",
-				};
-				res.status(401).json(errorResponse);
-				return;
-			}
-
-			const result = await this.authService.refreshToken(refreshToken as string);
-
-			if (!result) {
-				const errorResponse: ErrorResponse = {
-					error: "Unauthorized",
-					message: "Invalid or expired refresh token",
-					code: "INVALID_TOKEN",
-				};
-				res.status(401).json(errorResponse);
-				return;
-			}
-
-			// Update access token cookie
-			res.cookie("access_token", result.accessToken, {
-				httpOnly: false,
-				secure: env.NODE_ENV === "production",
-				sameSite: "lax",
-				maxAge: 15 * 60 * 1000,
-			});
-			const successResponse = {
-				message: "Token refreshed successfully",
-				access_token: result.accessToken,
-			};
-			res.status(200).json(successResponse);
-		} catch (error) {
-			logger.error(`Token refresh error: ${error}`);
-
-			const errorResponse: ErrorResponse = {
-				error: "Unauthorized",
-				message: "Token refresh failed",
-				code: "TOKEN_REFRESH_FAILED",
-			};
-
-			res.status(401).json(errorResponse);
+		const header = req.headers["x-refresh-token"];
+		const refreshToken =
+			readCookie(req.headers, REFRESH_COOKIE) ?? (typeof header === "string" ? header : undefined);
+		if (!refreshToken) {
+			sendError(res, 401, "TOKEN_REQUIRED", "Refresh token is required");
+			return;
 		}
+
+		const result = await this.authService.refreshToken(refreshToken);
+		if (!result) {
+			sendError(res, 401, "INVALID_TOKEN", "Invalid or expired refresh token");
+			return;
+		}
+
+		res.cookie(ACCESS_COOKIE, result.accessToken, accessCookieOptions);
+		res.status(200).json({
+			message: "Token refreshed successfully",
+			access_token: result.accessToken,
+		});
 	}
 
-	/**
-	 * Handle user logout
-	 */
+	/** Mark the caller offline (last_seen = now) and clear the auth cookies. */
 	async logout(_req: Request, res: Response): Promise<void> {
-		try {
-			// Clear auth cookies
-			res.clearCookie("refreshToken");
-			res.clearCookie("access_token");
-
-			// TODO: Implement JWT token blacklisting if needed
-			const successResponse: LogoutResponse = {
-				message: "User logged out successfully",
-			};
-			res.status(200).json(successResponse);
-		} catch (error) {
-			logger.error(`Logout error: ${error}`);
-
-			const errorResponse: ErrorResponse = {
-				error: "Internal Server Error",
-				message: "Logout failed",
-				code: "LOGOUT_FAILED",
-			};
-
-			res.status(500).json(errorResponse);
-		}
+		const userId = requireUserId(res);
+		await this.authService.logoutUser(userId);
+		res.clearCookie(REFRESH_COOKIE, { ...refreshCookieOptions, maxAge: undefined });
+		res.clearCookie(ACCESS_COOKIE, { ...accessCookieOptions, maxAge: undefined });
+		const response: LogoutResponse = { message: "User logged out successfully" };
+		res.status(200).json(response);
 	}
 
-	/**
-	 * Handle email verification
-	 */
 	async verifyEmail(req: Request, res: Response): Promise<void> {
-		try {
-			const { token } = req.query;
-
-			if (!token || typeof token !== "string") {
-				const errorResponse: ErrorResponse = {
-					error: "Bad Request",
-					message: "Verification token is required",
-					code: "TOKEN_REQUIRED",
-				};
-				res.status(400).json(errorResponse);
-				return;
-			}
-
-			const result = await this.authService.verifyEmail(token);
-
-			if (!result) {
-				const errorResponse: ErrorResponse = {
-					error: "Bad Request",
-					message: "Invalid or expired verification token",
-					code: "INVALID_TOKEN",
-				};
-				res.status(400).json(errorResponse);
-				return;
-			}
-
-			const successResponse: verifyEmailResponse = {
-				message: "Email verified successfully",
-			};
-			res.status(200).json(successResponse);
-		} catch (error) {
-			logger.error(`Email verification error: ${error}`);
-
-			const errorResponse: ErrorResponse = {
-				error: "Bad Request",
-				message: "Email verification failed",
-				code: "VERIFICATION_FAILED",
-			};
-
-			res.status(400).json(errorResponse);
+		const { token } = req.query;
+		if (typeof token !== "string" || !token) {
+			throw badRequest("Verification token is required", "TOKEN_REQUIRED");
 		}
+		if (!(await this.authService.verifyEmail(token))) {
+			throw badRequest("Invalid or expired verification token", "INVALID_TOKEN");
+		}
+		const response: VerifyEmailResponse = { message: "Email verified successfully" };
+		res.status(200).json(response);
 	}
 
-	/**
-	 * Handle password reset request
-	 */
+	/** Always the same 200, whether or not the email exists. */
 	async resetPassword(req: Request, res: Response): Promise<void> {
-		try {
-			const { email } = req.body;
-
-			if (!email) {
-				const errorResponse: ErrorResponse = {
-					error: "Bad Request",
-					message: "Email is required",
-					code: "EMAIL_REQUIRED",
-				};
-				res.status(400).json(errorResponse);
-				return;
-			}
-
-			await this.authService.requestPasswordReset(email);
-
-			const successResponse: ResetPasswordResponse = {
-				message: "Email sent with password reset instructions",
-			};
-			res.status(200).json(successResponse);
-		} catch (error) {
-			logger.error(`Password reset error: ${error}`);
-
-			const errorResponse: ErrorResponse = {
-				error: "Bad Request",
-				message: "Password reset request failed",
-				code: "RESET_REQUEST_FAILED",
-			};
-
-			res.status(400).json(errorResponse);
+		const { email } = bodyObject(req.body);
+		if (typeof email !== "string" || !email) {
+			throw badRequest("Email is required", "EMAIL_REQUIRED");
 		}
+		await this.authService.requestPasswordReset(email.trim());
+		const response: ResetPasswordResponse = {
+			message: "If an account exists for this email, a reset link has been sent",
+		};
+		res.status(200).json(response);
 	}
 
-	/**
-	 * Handle password change request
-	 */
+	/** Set a new password with a reset token (`token` in the body; the query is still accepted). */
 	async changePassword(req: Request, res: Response): Promise<void> {
-		try {
-			const { token } = req.query;
-
-			if (!token || typeof token !== "string") {
-				const errorResponse: ErrorResponse = {
-					error: "Bad Request",
-					message: "Password change token is required",
-					code: "TOKEN_REQUIRED",
-				};
-				res.status(400).json(errorResponse);
-				return;
-			}
-
-			const { newPassword } = req.body;
-
-			if (!newPassword) {
-				const errorResponse: ErrorResponse = {
-					error: "Bad Request",
-					message: "New password is required",
-					code: "PASSWORD_REQUIRED",
-				};
-				res.status(400).json(errorResponse);
-				return;
-			}
-
-			const result = await this.authService.resetPassword(token, newPassword);
-
-			if (!result) {
-				const errorResponse: ErrorResponse = {
-					error: "Bad Request",
-					message: "Failed to reset password",
-					code: "PASSWORD_RESET_FAILED",
-				};
-				res.status(400).json(errorResponse);
-				return;
-			}
-
-			const successResponse: ResetPasswordResponse = {
-				message: "Password reset successfully",
-			};
-			res.status(200).json(successResponse);
-		} catch (error) {
-			logger.error(`Password reset error: ${error}`);
-
-			const errorResponse: ErrorResponse = {
-				error: "Internal Server Error",
-				message: "Password reset failed",
-				code: "PASSWORD_RESET_FAILED",
-			};
-
-			res.status(500).json(errorResponse);
+		const body = bodyObject(req.body);
+		const token = typeof body.token === "string" ? body.token : req.query.token;
+		if (typeof token !== "string" || !token) {
+			throw badRequest("Password change token is required", "TOKEN_REQUIRED");
 		}
+		if (typeof body.newPassword !== "string" || !body.newPassword) {
+			throw badRequest("New password is required", "PASSWORD_REQUIRED");
+		}
+		if (!(await this.authService.resetPassword(token, body.newPassword))) {
+			throw badRequest("Invalid, expired or already used reset token", "INVALID_TOKEN");
+		}
+		const response: ResetPasswordResponse = { message: "Password reset successfully" };
+		res.status(200).json(response);
 	}
 }

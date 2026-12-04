@@ -89,6 +89,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/identities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List linked external identities for current user */
+        get: operations["listIdentities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users/profile": {
         parameters: {
             query?: never;
@@ -96,15 +113,24 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get user profile */
+        /** The caller's own profile (Self) */
         get: operations["getUserProfile"];
-        /** Update user profile */
+        /**
+         * Replace the editable profile fields
+         * @description Every field of UserProfilePatchRequest is required except `location`.
+         */
         put: operations["updateUserProfile"];
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /** Partially update user profile */
+        /**
+         * Update some profile fields
+         * @description Any subset of the editable fields. A location sets `location_manual = true`.
+         *     `fame_rating`, counters and any other field are rejected with 400 VALIDATION_ERROR.
+         *     A new email already used by someone else is 400 EMAIL_TAKEN.
+         *
+         */
         patch: operations["patchUserProfile"];
         trace?: never;
     };
@@ -116,8 +142,11 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Search for users
-         * @description Search for users based on various criteria with standardized pagination.
+         * Search profiles
+         * @description Same parameters and shape as discover, plus `lat`, `lng` and `radius`, which set the
+         *     location criterion and replace the caller's position as the origin of `distance_km`.
+         *     Search includes users I liked, and still excludes blocked users and myself.
+         *
          */
         get: operations["searchUsers"];
         put?: never;
@@ -136,21 +165,12 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Discover potential matches
-         * @description Get potential matches using the matching algorithm with standardized pagination.
-         *
-         *     **Algorithm Features:**
-         *     - Filters out already seen/liked/passed users
-         *     - Considers user preferences (age, location, orientation)
-         *     - Excludes blocked users and users who blocked you
-         *     - Uses fame rating and compatibility scoring
-         *     - Geographic distance-based scoring with PostGIS
-         *     - Common hashtag/interest matching
-         *
-         *     **Pagination Strategy:**
-         *     - Uses standardized page/limit pagination for consistent results
-         *     - Algorithm applies scoring and filtering on each request
-         *     - Provides full pagination metadata and navigation links
+         * Suggested profiles
+         * @description Users compatible in both directions (my orientation accepts their gender and theirs
+         *     accepts mine; no orientation counts as bisexual), excluding blocked users (either
+         *     direction), users I already liked, and myself. The default `score` sort puts users within
+         *     50 km first, then ranks by distance, common tags and fame. An empty result is 200 with
+         *     `data: []`.
          *
          */
         get: operations["discoverUsers"];
@@ -224,6 +244,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/users/me/visitors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who viewed my profile
+         * @description One row per visitor (their latest visit), newest first.
+         */
+        get: operations["getMyVisitors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/me/likers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who liked me */
+        get: operations["getMyLikers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/me/matches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My connections */
+        get: operations["getMyMatches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users/{id}": {
         parameters: {
             query?: never;
@@ -231,7 +305,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get user by ID */
+        /**
+         * Another user's profile, with the caller's relation to them
+         * @description Records a profile view and notifies PROFILE_VIEW, unless either user blocked the other.
+         *     404 when the user does not exist or blocked the caller.
+         *
+         */
         get: operations["getUserById"];
         put?: never;
         post?: never;
@@ -248,29 +327,22 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get likes for a specific user
-         * @description Retrieve likes for a specific user profile.
-         *
-         *     **Privacy Rules:**
-         *     - Only returns likes if the requested user ID matches the authenticated user
-         *     - Cannot view other users' likes for privacy reasons
-         *     - Use `/users/likes` endpoint instead for current user's likes
-         *
-         */
-        get: operations["getUserLikes"];
+        get?: never;
         put?: never;
         /**
          * Like a user
-         * @description Like a user profile. This action is mutual and will notify the other user.
+         * @description Idempotent. Notifies LIKE, or MATCH to both users when the like makes them connected
+         *     (which also creates or keeps their chat room).
          *
          */
         post: operations["likeUser"];
         /**
-         * Remove like/Dislike
-         * @description Remove a like/dislike from a user profile.
+         * Take a like back
+         * @description Removes the like and any match, which also disables the chat. Notifies UNLIKE to the
+         *     other user when they were connected.
+         *
          */
-        delete: operations["removeUserLike"];
+        delete: operations["unlikeUser"];
         options?: never;
         head?: never;
         patch?: never;
@@ -283,104 +355,36 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get blocked users for a specific user
-         * @description Retrieve blocked users for a specific user profile.
-         *
-         *     **Privacy Rules:**
-         *     - Only returns blocks if the requested user ID matches the authenticated user
-         *     - Cannot view other users' block lists for privacy and safety reasons
-         *     - Use `/users/blocks` endpoint instead for current user's blocks
-         *
-         */
-        get: operations["getBlockedUsers"];
+        get?: never;
         put?: never;
         /**
-         * Block selected user
-         * @description Block a user from interacting with the current user.
+         * Block a user
+         * @description Removes likes and the match in both directions. A blocked user disappears from discover
+         *     and search, cannot chat, and causes no notifications.
+         *
          */
         post: operations["blockUser"];
-        /**
-         * Unblock selected user
-         * @description Unblock a previously blocked user.
-         */
+        /** Unblock a user */
         delete: operations["unblockUser"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/users/matches": {
+    "/users/{id}/report": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get current user's matches
-         * @description Retrieve a list of matches for the current authenticated user.
-         *
-         *     **Privacy Rules:**
-         *     - Only returns matches for the authenticated user
-         *     - Cannot view other users' matches for privacy reasons
-         *
-         */
-        get: operations["getCurrentUserMatches"];
+        get?: never;
         put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/users/likes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
         /**
-         * Get current user's likes
-         * @description Retrieve lists of users that the current user has liked and users who have liked the current user.
-         *
-         *     **Privacy Rules:**
-         *     - Users can only see their own likes (given and received)
-         *     - Returns separate lists for likes given and likes received
-         *     - Includes like timestamps and status
-         *
+         * Report a fake account
+         * @description Idempotent per pair. The first report is 201, a repeat is 200.
          */
-        get: operations["getCurrentUserLikes"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/users/blocks": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get current user's blocked users
-         * @description Retrieve the list of users that the current user has blocked.
-         *
-         *     **Privacy Rules:**
-         *     - Users can only see their own block list
-         *     - Does not reveal who has blocked the current user (for safety)
-         *     - Includes block timestamps
-         *
-         */
-        get: operations["getCurrentUserBlocks"];
-        put?: never;
-        post?: never;
+        post: operations["reportUser"];
         delete?: never;
         options?: never;
         head?: never;
@@ -394,8 +398,46 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get all hashtags */
+        /** Every tag, paginated */
         get: operations["getAllHashtags"];
+        put?: never;
+        /** Create a tag if it is new, and attach it to the caller */
+        post: operations["createAndAttachHashtag"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/hashtags/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Autocomplete tags by prefix
+         * @description Up to 10 tags starting with `q`, most used first. An empty `q` gives the most used tags.
+         */
+        get: operations["searchHashtags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/hashtags/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's tags */
+        get: operations["getMyHashtags"];
         put?: never;
         post?: never;
         delete?: never;
@@ -413,9 +455,9 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Adds an hashtag to the user's hashtags */
+        /** Attach an existing tag to the caller */
         post: operations["addHashtagToUser"];
-        /** removes */
+        /** Detach a tag from the caller */
         delete: operations["removeHashtagFromUser"];
         options?: never;
         head?: never;
@@ -429,7 +471,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get all the chats of a user */
+        /**
+         * The caller's usable chat rooms
+         * @description Rooms whose two users are connected (a match and no block), newest first.
+         */
         get: operations["getUserChats"];
         put?: never;
         post?: never;
@@ -467,7 +512,13 @@ export interface paths {
         /** Get all messages in a chat room */
         get: operations["getChatMessages"];
         put?: never;
-        post?: never;
+        /**
+         * Send a text message
+         * @description Same rules as the Socket.IO `message` event: only between connected users. Stores the
+         *     message, pushes `newMessage` to the room and notifies MESSAGE to the recipient.
+         *
+         */
+        post: operations["sendChatMessage"];
         delete?: never;
         options?: never;
         head?: never;
@@ -576,32 +627,29 @@ export interface components {
         logoutResponse: components["schemas"]["LogoutResponse"];
         user: components["schemas"]["User"];
         userProfilePatchRequest: components["schemas"]["UserProfilePatchRequest"];
-        SuccessfulLikeResponse: {
-            /** @example User successfully liked/Disliked */
-            message?: string;
-            /**
-             * @description Indicates if the like resulted in a mutual match
-             * @example true
-             */
-            isMatch?: boolean;
-            /**
-             * Format: uuid
-             * @description The ID of the match, if applicable
-             * @example d1e5f1c2-3b4c-4f5d-8e6f-7g8h9i0j1k2l
-             */
-            matchId?: string;
-            /**
-             * @description The action taken, either "like" or "dislike"
-             * @example like
-             * @enum {string}
-             */
-            action?: "like" | "dislike";
-            /**
-             * Format: uuid
-             * @description The ID of the user who was liked/disliked
-             * @example 3631423c-fc47-4ba9-bffc-448bed706aec
-             */
-            targetUserId?: string;
+        LikeResponse: {
+            liked: boolean;
+            connected: boolean;
+        };
+        Relation: {
+            liked_by_me: boolean;
+            likes_me: boolean;
+            /** @description Mutual likes and no block; chat is allowed */
+            connected: boolean;
+            blocked_by_me: boolean;
+            reported_by_me: boolean;
+        };
+        UserSummary: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            first_name: string | null;
+            age: number | null;
+            main_photo_url: string | null;
+            fame_rating: number;
+            online_status: boolean;
+            /** Format: date-time */
+            last_seen: string;
         };
         photo: components["schemas"]["Photo"];
         photoUploadRequest: components["schemas"]["PhotoUploadRequest"];
@@ -739,6 +787,21 @@ export interface components {
             /** @example Email sent with password reset instructions */
             message?: string;
         };
+        Identity: {
+            /** Format: uuid */
+            id?: string;
+            /** @example google */
+            provider_key?: string;
+            /** @example Google */
+            provider_name?: string;
+            provider_user_id?: string;
+            email?: string | null;
+            /** Format: date-time */
+            created_at?: string;
+        };
+        IdentitiesResponse: {
+            identities?: components["schemas"]["Identity"][];
+        };
         Photo: {
             /**
              * Format: uuid
@@ -793,59 +856,81 @@ export interface components {
              */
             uploaded_at: string;
         };
+        /** @description PublicUser: any user other than the caller. Never contains email, password or tokens.
+         *     The caller's own profile (Self) adds `email`, `location_manual` and `has_profile_picture`.
+         *      */
         User: {
             /** Format: uuid */
             id?: string;
-            /** Format: email */
+            /**
+             * Format: email
+             * @description Self only
+             */
             email?: string;
+            /** @description The username */
             name?: string;
-            /** Format: date */
-            birth_date?: string;
-            bio?: string;
             first_name?: string;
             last_name?: string;
+            /** Format: date */
+            birth_date?: string;
+            age?: number;
+            bio?: string;
             /** @enum {string} */
             gender?: "male" | "female" | "other";
             /** @enum {string} */
-            sexual_orientation?: "heterosexual" | "homosexual" | "bisexual" | "other";
+            sexual_orientation?: "heterosexual" | "homosexual" | "bisexual";
+            /** @description null when unknown */
             location?: {
                 /** Format: float */
                 latitude?: number;
                 /** Format: float */
                 longitude?: number;
             };
+            /** @description From the caller (or the search origin); null when a position is unknown */
+            distance_km?: number | null;
+            /** @description Computed by the database, one decimal (see README) */
             fame_rating?: number;
             online_status?: boolean;
+            /** Format: date-time */
+            last_seen?: string;
             likes_received?: number;
+            /** @description Distinct visitors */
             views?: number;
             matches?: number;
             photos?: components["schemas"]["Photo"][];
+            main_photo_url?: string | null;
             hashtags?: string[];
+            /** @description Tags shared with the caller */
+            common_tags?: number;
+            /** @description Self only */
+            location_manual?: boolean;
+            /** @description Self only */
+            has_profile_picture?: boolean;
+        };
+        SelfResponse: {
+            user: components["schemas"]["User"];
         };
         UserProfilePatchRequest: {
-            username?: string;
-            bio?: string;
             first_name?: string;
             last_name?: string;
-            /** Format: date */
-            birth_date?: string;
             /** Format: email */
             email?: string;
+            bio?: string;
+            /** @enum {string} */
+            gender?: "male" | "female" | "other";
             /**
-             * @default bisexual
+             * @description "other" (no preference) is stored as bisexual
              * @enum {string}
              */
-            sexual_orientation: "heterosexual" | "homosexual" | "bisexual";
+            sexual_orientation?: "heterosexual" | "homosexual" | "bisexual" | "other";
             /**
-             * @default other
-             * @enum {string}
+             * Format: date
+             * @description At least 18 years ago
              */
-            gender: "male" | "female" | "other";
+            birth_date?: string;
             location?: {
-                /** Format: float */
-                latitude?: number;
-                /** Format: float */
-                longitude?: number;
+                latitude: number;
+                longitude: number;
             };
         };
         PaginationMeta: {
@@ -912,12 +997,6 @@ export interface components {
              */
             self: string;
         };
-        PaginatedResponse: {
-            /** @description Array of items for current page */
-            data: Record<string, never>[];
-            meta: components["schemas"]["PaginationMeta"];
-            links: components["schemas"]["PaginationLinks"];
-        };
         PhotoListResponse: {
             /** @description User's photos ordered by display_order */
             photos: components["schemas"]["Photo"][];
@@ -949,6 +1028,49 @@ export interface components {
             message: string;
             photo: components["schemas"]["Photo"];
         };
+        Visitor: {
+            user: components["schemas"]["UserSummary"];
+            /** Format: date-time */
+            viewed_at: string;
+        };
+        Liker: {
+            user: components["schemas"]["UserSummary"];
+            /** Format: date-time */
+            liked_at: string;
+            connected: boolean;
+        };
+        MatchEntry: {
+            user: components["schemas"]["UserSummary"];
+            /** Format: date-time */
+            matched_at: string;
+            /** Format: uuid */
+            chat_room_id: string | null;
+        };
+        UserWithRelation: components["schemas"]["User"] & {
+            relation: components["schemas"]["Relation"];
+        };
+        BlockResponse: {
+            blocked: boolean;
+        };
+        ReportResponse: {
+            /** @constant */
+            reported: true;
+        };
+        Hashtag: {
+            id: number;
+            /**
+             * @description The name of the hashtag
+             * @example travel
+             */
+            name: string;
+            /** Format: date-time */
+            created_at?: string;
+        };
+        TagRef: {
+            id: number;
+            /** @example travel */
+            name: string;
+        };
         SuccessResponse: {
             /** @example Operation completed successfully */
             message?: string;
@@ -962,24 +1084,72 @@ export interface components {
         smallUser: {
             /** Format: uuid */
             id: string;
+            name?: string;
             first_name: string;
             last_name: string;
             online_status: boolean;
-            main_photo: components["schemas"]["Photo"];
+            /** @description null when the user has no profile picture */
+            main_photo?: components["schemas"]["Photo"];
         };
         ChatRoom: {
             /** Format: uuid */
             id: string;
             small_user1: components["schemas"]["smallUser"];
             small_user2: components["schemas"]["smallUser"];
+            /** @description The pair is connected, so the room can be used */
+            connected?: boolean;
             /** Format: date-time */
             created_at: string;
         };
+        PaginatedResponse: {
+            /** @description Array of items for current page */
+            data: Record<string, never>[];
+            meta: components["schemas"]["PaginationMeta"];
+            links: components["schemas"]["PaginationLinks"];
+        };
+        ChatMessage: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            chat_room_id: string;
+            /** Format: uuid */
+            sender_id: string;
+            /** @enum {string} */
+            message_type: "text" | "image" | "video" | "audio";
+            /** @description Text content or caption for media messages */
+            content?: string;
+            /** @description Original filename for media messages */
+            media_filename?: string;
+            /** @description Storage path for media files */
+            media_file_path?: string;
+            /** @description File size in bytes */
+            media_file_size?: number;
+            /** @description MIME type for media files */
+            media_mime_type?: string;
+            /** @description Duration in seconds for audio/video */
+            media_duration?: number;
+            /** @description Thumbnail path for videos */
+            thumbnail_path?: string;
+            /** Format: date-time */
+            read_at?: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        NotificationActor: {
+            /** Format: uuid */
+            id: string;
+            /** @description The actor's username */
+            name: string;
+            main_photo_url: string | null;
+        };
         /**
-         * @description Type of notification
+         * @description LIKE: someone liked you. PROFILE_VIEW: someone viewed your profile. MATCH: a like made
+         *     you connected (sent to both). UNLIKE: a connected user took their like back. MESSAGE: a
+         *     new chat message. Nothing is created or listed when either user blocked the other.
+         *
          * @enum {string}
          */
-        NotificationType: "LIKE" | "PROFILE_VIEW" | "MATCH" | "UNLIKE";
+        NotificationType: "LIKE" | "PROFILE_VIEW" | "MATCH" | "UNLIKE" | "MESSAGE";
         Notification: {
             /** Format: uuid */
             id: string;
@@ -993,15 +1163,16 @@ export interface components {
              * @description User who triggered the notification
              */
             actor_id?: string;
+            /** @description The user who triggered it (null if the account is gone) */
+            actor: components["schemas"]["NotificationActor"] | null;
             type: components["schemas"]["NotificationType"];
-            /** @description Readable message generated server or client side */
-            message?: string;
             /** Format: date-time */
             read_at?: string;
             /** Format: date-time */
             delivered_at?: string;
             /** @enum {string} */
             status: "pending" | "sent" | "failed";
+            /** @description MATCH and MESSAGE carry `chat_room_id`; MESSAGE also `message_id` */
             metadata?: {
                 [key: string]: unknown;
             };
@@ -1054,51 +1225,72 @@ export interface components {
              */
             order: "asc" | "desc";
         };
-        ChatMessage: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            chat_room_id: string;
-            /** Format: uuid */
-            sender_id: string;
-            /** @enum {string} */
-            message_type: "text" | "image" | "video" | "audio";
-            /** @description Text content or caption for media messages */
-            content?: string;
-            /** @description Original filename for media messages */
-            media_filename?: string;
-            /** @description Storage path for media files */
-            media_file_path?: string;
-            /** @description File size in bytes */
-            media_file_size?: number;
-            /** @description MIME type for media files */
-            media_mime_type?: string;
-            /** @description Duration in seconds for audio/video */
-            media_duration?: number;
-            /** @description Thumbnail path for videos */
-            thumbnail_path?: string;
-            /** Format: date-time */
-            read_at?: string;
-            /** Format: date-time */
-            created_at: string;
-        };
         ChatMessagesPaginatedResponse: {
             data: components["schemas"]["ChatMessage"][];
             meta: components["schemas"]["PaginationMeta"];
             links: components["schemas"]["PaginationLinks"];
         };
-        Hashtag: {
-            id: number;
-            /**
-             * @description The name of the hashtag
-             * @example #example
-             */
-            name: string;
-            /** Format: date-time */
-            created_at?: string;
+    };
+    responses: {
+        /** @description Missing or invalid access token */
+        Unauthorized: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description Invalid input */
+        BadRequest: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description A page of profiles (200 with an empty `data` when nothing matches) */
+        UserPage: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    data: components["schemas"]["User"][];
+                    meta: components["schemas"]["PaginationMeta"];
+                    links: components["schemas"]["PaginationLinks"];
+                };
+            };
+        };
+        /** @description No such user (or the user blocked the caller) */
+        NotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description Rate limited (30 actions per minute) */
+        TooManyRequests: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description No such tag (or not on the caller's profile) */
+        "responses-NotFound": {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
         };
     };
-    responses: never;
     parameters: {
         pageParam: string;
         limitParam: string;
@@ -1114,6 +1306,19 @@ export interface components {
          * @example 10
          */
         LimitParam: number;
+        Sort: "score" | "age" | "distance" | "fame" | "tags";
+        /** @description Defaults to asc for distance and age, desc otherwise */
+        Order: "asc" | "desc";
+        AgeMin: number;
+        AgeMax: number;
+        /** @description Kilometres */
+        MaxDistance: number;
+        MinFame: number;
+        MaxFame: number;
+        MinCommonTags: number;
+        /** @description Comma-separated tag names; a user matches with at least one of them */
+        Tags: string;
+        UserId: string;
         /**
          * @description Field to sort by
          * @example created_at
@@ -1124,6 +1329,7 @@ export interface components {
          * @example desc
          */
         OrderParam: "asc" | "desc";
+        HashtagId: number;
     };
     requestBodies: never;
     headers: never;
@@ -1290,7 +1496,7 @@ export interface operations {
             };
         };
     };
-    getUserProfile: {
+    listIdentities: {
         parameters: {
             query?: never;
             header?: never;
@@ -1299,13 +1505,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description User profile retrieved successfully */
+            /** @description List of linked identities */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["User"];
+                    "application/json": components["schemas"]["IdentitiesResponse"];
                 };
             };
             /** @description Unauthorized */
@@ -1317,15 +1523,27 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description User not found */
-            404: {
+        };
+    };
+    getUserProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's profile */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
+                    "application/json": components["schemas"]["SelfResponse"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
         };
     };
     updateUserProfile: {
@@ -1337,37 +1555,21 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["User"];
+                "application/json": components["schemas"]["UserProfilePatchRequest"];
             };
         };
         responses: {
-            /** @description User profile updated successfully */
+            /** @description Updated profile */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["User"];
+                    "application/json": components["schemas"]["SelfResponse"];
                 };
             };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description User not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
         };
     };
     patchUserProfile: {
@@ -1383,33 +1585,17 @@ export interface operations {
             };
         };
         responses: {
-            /** @description User profile partially updated successfully */
+            /** @description Updated profile */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["User"];
+                    "application/json": components["schemas"]["SelfResponse"];
                 };
             };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description User not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
         };
     };
     searchUsers: {
@@ -1425,30 +1611,24 @@ export interface operations {
                  * @example 10
                  */
                 limit?: components["parameters"]["LimitParam"];
-                /**
-                 * @description Field to sort by
-                 * @example created_at
-                 */
-                sort?: components["parameters"]["SortParam"];
-                /**
-                 * @description Sort direction
-                 * @example desc
-                 */
-                order?: components["parameters"]["OrderParam"];
-                /** @description Search query string (e.g., name, interests) */
-                query?: string;
-                /** @description Minimum age filter */
-                age_min?: number;
-                /** @description Maximum age filter */
-                age_max?: number;
-                /** @description Filter by gender */
-                gender?: "male" | "female" | "other";
-                /** @description Location filter (lat,lng format) */
-                location?: string;
-                /** @description Maximum distance from location in kilometers */
-                max_distance?: number;
-                /** @description Comma-separated list of hashtags/interests to filter by */
-                interests?: string;
+                sort?: components["parameters"]["Sort"];
+                /** @description Defaults to asc for distance and age, desc otherwise */
+                order?: components["parameters"]["Order"];
+                ageMin?: components["parameters"]["AgeMin"];
+                ageMax?: components["parameters"]["AgeMax"];
+                /** @description Kilometres */
+                maxDistance?: components["parameters"]["MaxDistance"];
+                minFame?: components["parameters"]["MinFame"];
+                maxFame?: components["parameters"]["MaxFame"];
+                minCommonTags?: components["parameters"]["MinCommonTags"];
+                /** @description Comma-separated tag names; a user matches with at least one of them */
+                tags?: components["parameters"]["Tags"];
+                /** @description Latitude of the search origin (with lng) */
+                lat?: number;
+                /** @description Longitude of the search origin (with lat) */
+                lng?: number;
+                /** @description Maximum distance in km from the origin */
+                radius?: number;
             };
             header?: never;
             path?: never;
@@ -1456,59 +1636,9 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description List of users matching the search criteria retrieved successfully */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /** @example {
-                     *       "data": [
-                     *         {
-                     *           "id": "550e8400-e29b-41d4-a716-446655440000",
-                     *           "first_name": "John",
-                     *           "last_name": "Doe",
-                     *           "birth_date": "1995-05-15",
-                     *           "gender": "male",
-                     *           "fame_rating": 4,
-                     *           "online_status": true
-                     *         }
-                     *       ],
-                     *       "meta": {
-                     *         "total_items": 42,
-                     *         "total_pages": 5,
-                     *         "current_page": 1,
-                     *         "per_page": 10,
-                     *         "has_previous": false,
-                     *         "has_next": true
-                     *       },
-                     *       "links": {
-                     *         "first": "https://127.0.0.1/api/users/search?page=1&limit=10",
-                     *         "last": "https://127.0.0.1/api/users/search?page=5&limit=10",
-                     *         "next": "https://127.0.0.1/api/users/search?page=2&limit=10",
-                     *         "self": "https://127.0.0.1/api/users/search?page=1&limit=10"
-                     *       }
-                     *     } */
-                    "application/json": components["schemas"]["PaginatedResponse"] & {
-                        /** @description Array of users matching search criteria */
-                        data?: components["schemas"]["User"][];
-                    };
-                };
-            };
-            /** @description Bad request - invalid query parameters */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /** @example {
-                     *       "error": "Bad Request",
-                     *       "message": "Invalid query parameters",
-                     *       "code": "BAD_REQUEST"
-                     *     } */
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
+            200: components["responses"]["UserPage"];
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
         };
     };
     discoverUsers: {
@@ -1524,14 +1654,18 @@ export interface operations {
                  * @example 10
                  */
                 limit?: components["parameters"]["LimitParam"];
-                /** @description Maximum distance in kilometers */
-                maxDistance?: number;
-                /** @description Minimum age filter */
-                ageMin?: number;
-                /** @description Maximum age filter */
-                ageMax?: number;
-                /** @description Minimum fame rating filter */
-                minFameRating?: number;
+                sort?: components["parameters"]["Sort"];
+                /** @description Defaults to asc for distance and age, desc otherwise */
+                order?: components["parameters"]["Order"];
+                ageMin?: components["parameters"]["AgeMin"];
+                ageMax?: components["parameters"]["AgeMax"];
+                /** @description Kilometres */
+                maxDistance?: components["parameters"]["MaxDistance"];
+                minFame?: components["parameters"]["MinFame"];
+                maxFame?: components["parameters"]["MaxFame"];
+                minCommonTags?: components["parameters"]["MinCommonTags"];
+                /** @description Comma-separated tag names; a user matches with at least one of them */
+                tags?: components["parameters"]["Tags"];
             };
             header?: never;
             path?: never;
@@ -1539,105 +1673,9 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Potential matches retrieved successfully */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /** @example {
-                     *       "data": [
-                     *         {
-                     *           "id": "550e8400-e29b-41d4-a716-446655440000",
-                     *           "first_name": "Alice",
-                     *           "last_name": "Johnson",
-                     *           "birth_date": "1995-03-15",
-                     *           "gender": "female",
-                     *           "fame_rating": 4,
-                     *           "online_status": true
-                     *         }
-                     *       ],
-                     *       "meta": {
-                     *         "total_items": 142,
-                     *         "total_pages": 8,
-                     *         "current_page": 1,
-                     *         "per_page": 20,
-                     *         "has_previous": false,
-                     *         "has_next": true
-                     *       },
-                     *       "links": {
-                     *         "first": "https://127.0.0.1/api/users/discover?page=1&limit=20",
-                     *         "last": "https://127.0.0.1/api/users/discover?page=8&limit=20",
-                     *         "next": "https://127.0.0.1/api/users/discover?page=2&limit=20",
-                     *         "self": "https://127.0.0.1/api/users/discover?page=1&limit=20"
-                     *       },
-                     *       "filters": {
-                     *         "maxDistance": 50,
-                     *         "ageRange": {
-                     *           "min": 18,
-                     *           "max": 100
-                     *         },
-                     *         "minFameRating": 0
-                     *       }
-                     *     } */
-                    "application/json": components["schemas"]["PaginatedResponse"] & {
-                        /** @description Array of discoverable users */
-                        data?: components["schemas"]["User"][];
-                        /** @description Applied filters for the request */
-                        filters?: {
-                            /** @example 50 */
-                            maxDistance?: number;
-                            ageRange?: {
-                                /** @example 18 */
-                                min?: number;
-                                /** @example 100 */
-                                max?: number;
-                            };
-                            /**
-                             * Format: float
-                             * @example 0
-                             */
-                            minFameRating?: number;
-                        };
-                    };
-                };
-            };
-            /** @description No more users to discover */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @example No more potential matches available */
-                        message?: string;
-                        /** @example [
-                         *       "Try expanding your distance preferences",
-                         *       "Consider adjusting your age range",
-                         *       "Add more interests to your profile"
-                         *     ] */
-                        suggestions?: string[];
-                    };
-                };
-            };
-            /** @description Bad request - invalid parameters */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
+            200: components["responses"]["UserPage"];
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
         };
     };
     getUserPhotos: {
@@ -1858,110 +1896,138 @@ export interface operations {
             };
         };
     };
+    getMyVisitors: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Page number (1-based)
+                 * @example 1
+                 */
+                page?: components["parameters"]["PageParam"];
+                /**
+                 * @description Number of items per page
+                 * @example 10
+                 */
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Visitors */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Visitor"][];
+                        meta: components["schemas"]["PaginationMeta"];
+                        links: components["schemas"]["PaginationLinks"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getMyLikers: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Page number (1-based)
+                 * @example 1
+                 */
+                page?: components["parameters"]["PageParam"];
+                /**
+                 * @description Number of items per page
+                 * @example 10
+                 */
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Likers, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Liker"][];
+                        meta: components["schemas"]["PaginationMeta"];
+                        links: components["schemas"]["PaginationLinks"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getMyMatches: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Page number (1-based)
+                 * @example 1
+                 */
+                page?: components["parameters"]["PageParam"];
+                /**
+                 * @description Number of items per page
+                 * @example 10
+                 */
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Connections, newest first, with their chat room */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["MatchEntry"][];
+                        meta: components["schemas"]["PaginationMeta"];
+                        links: components["schemas"]["PaginationLinks"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
     getUserById: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                /** @description The ID of the user to retrieve */
-                id: string;
+                id: components["parameters"]["UserId"];
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description User retrieved successfully */
+            /** @description The profile */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["User"];
+                    "application/json": {
+                        user: components["schemas"]["UserWithRelation"];
+                    };
                 };
             };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description User not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    getUserLikes: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The ID of the user to retrieve likes for (must be current user) */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description List of liked users retrieved successfully */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["User"][];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /** @example {
-                     *       "error": "Unauthorized",
-                     *       "message": "You must be logged in to like a user",
-                     *       "code": "UNAUTHORIZED"
-                     *     } */
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Forbidden - can only view your own likes */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /** @example {
-                     *       "error": "Forbidden",
-                     *       "message": "You can only view your own likes. Use /users/likes instead.",
-                     *       "code": "PRIVACY_VIOLATION"
-                     *     } */
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description User not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /** @example {
-                     *       "error": "Not Found",
-                     *       "message": "User not found",
-                     *       "code": "USER_NOT_FOUND"
-                     *     } */
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     likeUser: {
@@ -1969,181 +2035,73 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The ID of the user to like */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description Whether to like or dislike the user */
-                    like: boolean;
-                };
-            };
-        };
-        responses: {
-            /** @description User liked successfully */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /** @example {
-                     *       "message": "User liked successfully"
-                     *     } */
-                    "application/json": components["schemas"]["SuccessfulLikeResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /** @example {
-                     *       "error": "Unauthorized",
-                     *       "message": "You must be logged in to like a user",
-                     *       "code": "UNAUTHORIZED"
-                     *     } */
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description User not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    removeUserLike: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The ID of the user to remove like/dislike for */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description Whether to like or dislike the user */
-                    like: boolean;
-                };
-            };
-        };
-        responses: {
-            /** @description Like/Dislike removed successfully */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /** @example {
-                     *       "error": "Unauthorized",
-                     *       "message": "You must be logged in to remove a like/dislike",
-                     *       "code": "UNAUTHORIZED"
-                     *     } */
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description User not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /** @example {
-                     *       "error": "Not Found",
-                     *       "message": "User not found",
-                     *       "code": "USER_NOT_FOUND"
-                     *     } */
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    getBlockedUsers: {
-        parameters: {
-            query?: {
-                /** @description Maximum number of results to return */
-                limit?: number;
-                /** @description Page number for pagination */
-                page?: number;
-            };
-            header?: never;
-            path: {
-                /** @description The ID of the user to retrieve blocked users for (must be current user) */
-                id: string;
+                id: components["parameters"]["UserId"];
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description List of blocked users retrieved successfully */
+            /** @description Liked */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["User"][];
+                    /** @example {
+                     *       "liked": true,
+                     *       "connected": false
+                     *     } */
+                    "application/json": components["schemas"]["LikeResponse"];
                 };
             };
-            /** @description Unauthorized */
-            401: {
+            /** @description Liking yourself */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    /** @example {
-                     *       "error": "Unauthorized",
-                     *       "message": "You must be logged in to block a user",
-                     *       "code": "UNAUTHORIZED"
-                     *     } */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Forbidden - can only view your own block list */
+            /** @description NO_PROFILE_PICTURE (the caller has no main photo) or BLOCKED */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    /** @example {
-                     *       "error": "Forbidden",
-                     *       "message": "You can only view your own block list. Use /users/blocks instead.",
-                     *       "code": "PRIVACY_VIOLATION"
-                     *     } */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description User not found */
-            404: {
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    unlikeUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unliked */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     /** @example {
-                     *       "error": "Not Found",
-                     *       "message": "User not found",
-                     *       "code": "USER_NOT_FOUND"
+                     *       "liked": false,
+                     *       "connected": false
                      *     } */
-                    "application/json": components["schemas"]["ErrorResponse"];
+                    "application/json": components["schemas"]["LikeResponse"];
                 };
             };
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     blockUser: {
@@ -2151,48 +2109,26 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The ID of the user to block */
-                id: string;
+                id: components["parameters"]["UserId"];
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description User blocked successfully */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Unauthorized */
-            401: {
+            /** @description Blocked */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     /** @example {
-                     *       "error": "Unauthorized",
-                     *       "message": "You must be logged in to block a user",
-                     *       "code": "UNAUTHORIZED"
+                     *       "blocked": true
                      *     } */
-                    "application/json": components["schemas"]["ErrorResponse"];
+                    "application/json": components["schemas"]["BlockResponse"];
                 };
             };
-            /** @description User not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /** @example {
-                     *       "error": "Not Found",
-                     *       "message": "User not found",
-                     *       "code": "USER_NOT_FOUND"
-                     *     } */
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     unblockUser: {
@@ -2200,231 +2136,64 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The ID of the user to unblock */
-                id: string;
+                id: components["parameters"]["UserId"];
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description User unblocked successfully */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /** @example {
-                     *       "error": "Unauthorized",
-                     *       "message": "You must be logged in to unblock a user",
-                     *       "code": "UNAUTHORIZED"
-                     *     } */
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description User not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /** @example {
-                     *       "error": "Not Found",
-                     *       "message": "User not found",
-                     *       "code": "USER_NOT_FOUND"
-                     *     } */
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    getCurrentUserMatches: {
-        parameters: {
-            query?: {
-                /** @description Page number for pagination */
-                page?: number;
-                /** @description Number of results per page */
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description List of user matches retrieved successfully */
+            /** @description Unblocked */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @description Total number of matches */
-                        total?: number;
-                        /** @description Current page number */
-                        page?: number;
-                        /** @description Total number of pages */
-                        totalPages?: number;
-                        matches?: {
-                            user: components["schemas"]["User"];
-                            /**
-                             * Format: date-time
-                             * @description When the match was created
-                             */
-                            matchedAt: string;
-                            /**
-                             * Format: date-time
-                             * @description When the last message was sent (if any)
-                             */
-                            lastMessageAt?: string;
-                            /** @description Number of unread messages from this match */
-                            unreadMessages: number;
-                        }[];
-                    };
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
                     /** @example {
-                     *       "error": "Unauthorized",
-                     *       "message": "You must be logged in to view matches",
-                     *       "code": "UNAUTHORIZED"
+                     *       "blocked": false
                      *     } */
-                    "application/json": components["schemas"]["ErrorResponse"];
+                    "application/json": components["schemas"]["BlockResponse"];
                 };
             };
+            404: components["responses"]["NotFound"];
         };
     };
-    getCurrentUserLikes: {
+    reportUser: {
         parameters: {
-            query?: {
-                /** @description Filter by like type */
-                type?: "given" | "received" | "mutual";
-                /** @description Page number for pagination */
-                page?: number;
-                /** @description Number of results per page */
-                limit?: number;
-            };
+            query?: never;
             header?: never;
-            path?: never;
+            path: {
+                id: components["parameters"]["UserId"];
+            };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": {
+                    reason?: string;
+                };
+            };
+        };
         responses: {
-            /** @description User likes retrieved successfully */
+            /** @description Already reported */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /**
-                         * @description Type of likes returned
-                         * @enum {string}
-                         */
-                        type?: "given" | "received" | "mutual";
-                        /** @description Total number of likes of this type */
-                        total?: number;
-                        /** @description Current page number */
-                        page?: number;
-                        /** @description Total number of pages */
-                        totalPages?: number;
-                        likes?: {
-                            user: components["schemas"]["User"];
-                            /**
-                             * Format: date-time
-                             * @description When the like was created
-                             */
-                            likedAt: string;
-                            /** @description Whether this like resulted in a mutual match */
-                            isMatch: boolean;
-                        }[];
-                    };
+                    "application/json": components["schemas"]["ReportResponse"];
                 };
             };
-            /** @description Unauthorized */
-            401: {
+            /** @description Reported */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    /** @example {
-                     *       "error": "Unauthorized",
-                     *       "message": "You must be logged in to view likes",
-                     *       "code": "UNAUTHORIZED"
-                     *     } */
-                    "application/json": components["schemas"]["ErrorResponse"];
+                    "application/json": components["schemas"]["ReportResponse"];
                 };
             };
-        };
-    };
-    getCurrentUserBlocks: {
-        parameters: {
-            query?: {
-                /** @description Page number for pagination */
-                page?: number;
-                /** @description Number of results per page */
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Blocked users retrieved successfully */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description Total number of blocked users */
-                        total?: number;
-                        /** @description Current page number */
-                        page?: number;
-                        /** @description Total number of pages */
-                        totalPages?: number;
-                        blockedUsers?: {
-                            user: components["schemas"]["User"];
-                            /**
-                             * Format: date-time
-                             * @description When the user was blocked
-                             */
-                            blockedAt: string;
-                            /**
-                             * @description Optional reason for blocking (if provided)
-                             * @example Inappropriate behavior
-                             */
-                            reason?: string;
-                        }[];
-                    };
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /** @example {
-                     *       "error": "Unauthorized",
-                     *       "message": "You must be logged in to view blocked users",
-                     *       "code": "UNAUTHORIZED"
-                     *     } */
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
         };
     };
     getAllHashtags: {
@@ -2450,8 +2219,6 @@ export interface operations {
                  * @example desc
                  */
                 order?: components["parameters"]["OrderParam"];
-                /** @description Search query for filtering hashtags */
-                query?: string;
             };
             header?: never;
             path?: never;
@@ -2459,39 +2226,105 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description A list of hashtags */
+            /** @description A page of tags */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PaginatedResponse"][];
+                    "application/json": {
+                        data: components["schemas"]["Hashtag"][];
+                        meta: components["schemas"]["PaginationMeta"];
+                        links: components["schemas"]["PaginationLinks"];
+                    };
                 };
             };
-            /** @description No hashtags found */
-            204: {
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    createAndAttachHashtag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @example #Hiking */
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The tag, now on the caller's profile */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @example No hashtags found */
-                        message?: string;
-                    };
+                    /** @example {
+                     *       "id": 12,
+                     *       "name": "hiking"
+                     *     } */
+                    "application/json": components["schemas"]["TagRef"];
                 };
             };
-            /** @description Unauthorized */
-            401: {
+            /** @description INVALID_TAG */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @example Unauthorized access */
-                        message?: string;
-                    };
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    searchHashtags: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matching tags */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagRef"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getMyHashtags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tags on the caller's profile */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagRef"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
         };
     };
     addHashtagToUser: {
@@ -2499,46 +2332,26 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The ID of the hashtag to add */
-                id: number;
+                id: components["parameters"]["HashtagId"];
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Hashtag added successfully */
+            /** @description Attached */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SuccessResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
                     "application/json": {
-                        /** @example Unauthorized access */
                         message?: string;
+                        hashtag?: components["schemas"]["TagRef"];
                     };
                 };
             };
-            /** @description Hashtag not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @example Hashtag not found */
-                        message?: string;
-                    };
-                };
-            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["responses-NotFound"];
         };
     };
     removeHashtagFromUser: {
@@ -2546,49 +2359,23 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The ID of the hashtag to remove */
-                id: number;
+                id: components["parameters"]["HashtagId"];
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Hashtag removed successfully */
+            /** @description Detached (the tag itself stays) */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    /** @example {
-                     *       "message": "Hashtag removed successfully"
-                     *     } */
                     "application/json": components["schemas"]["SuccessResponse"];
                 };
             };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @example Unauthorized access */
-                        message?: string;
-                    };
-                };
-            };
-            /** @description Hashtag not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @example Hashtag not found */
-                        message?: string;
-                    };
-                };
-            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["responses-NotFound"];
         };
     };
     getUserChats: {
@@ -2668,6 +2455,17 @@ export interface operations {
                      *       "error": "Unauthorized access",
                      *       "message": "You must be logged in to access this resource"
                      *     } */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description FORBIDDEN when the caller is not a member of the room, NOT_CONNECTED when the two
+             *     users are no longer connected (unliked or blocked). Chat needs a connection.
+             *      */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -2783,6 +2581,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description FORBIDDEN when the caller is not a member of the room, NOT_CONNECTED when the two
+             *     users are no longer connected (unliked or blocked). Chat needs a connection.
+             *      */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Chat room not found */
             404: {
                 headers: {
@@ -2794,6 +2603,63 @@ export interface operations {
                      *       "message": "The specified chat room does not exist",
                      *       "code": "NOT_FOUND"
                      *     } */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    sendChatMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    content: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The stored message */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatMessage"];
+                };
+            };
+            /** @description Empty or too long message */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description FORBIDDEN when the caller is not a member of the room, NOT_CONNECTED when the two
+             *     users are no longer connected (unliked or blocked). Chat needs a connection.
+             *      */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Chat room not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };

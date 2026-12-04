@@ -10,7 +10,6 @@ export const getTestPool = async (): Promise<Pool> => {
 			idleTimeoutMillis: 30000,
 			connectionTimeoutMillis: 2000,
 		});
-
 	}
 	return pool;
 };
@@ -35,9 +34,9 @@ export const clearDatabase = async (): Promise<void> => {
 
 		// Get all table names (excluding system tables)
 		const result = await client.query(`
-      SELECT tablename 
-      FROM pg_tables 
-      WHERE schemaname = 'public'
+      SELECT tablename
+      FROM pg_tables
+      WHERE schemaname = 'public' AND tablename <> 'spatial_ref_sys' -- PostGIS data, not ours
     `);
 
 		// Truncate all tables

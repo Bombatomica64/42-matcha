@@ -6,7 +6,7 @@ SELECT PostGIS_Version();
 -- Create users table with location support
 CREATE TABLE IF NOT EXISTS users (
 		id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-		username VARCHAR(50) NOT NULL,
+		username VARCHAR(50) NOT NULL UNIQUE,
 		email VARCHAR(100) NOT NULL UNIQUE,
 		birth_date DATE CHECK (birth_date <= CURRENT_DATE),
 		password VARCHAR(255) NOT NULL,
@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS users (
 		sexual_orientation VARCHAR(20) DEFAULT 'bisexual' CHECK (sexual_orientation IN ('heterosexual', 'homosexual', 'bisexual')),
 		location geography(Point, 4326), -- PostGIS geography type for lat/lng
 		location_manual BOOLEAN DEFAULT FALSE, -- If user manually set location
-		fame_rating DECIMAL(2,1) DEFAULT 1.0 CHECK (fame_rating >= 0.0 AND fame_rating <= 5.0), -- Fame rating 0-5
+		fame_rating DECIMAL(2,1) DEFAULT 0.0 CHECK (fame_rating >= 0.0 AND fame_rating <= 5.0), -- see compute_fame()
 		last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 		online_status BOOLEAN DEFAULT FALSE,
 		email_verification_token VARCHAR(255),
@@ -48,7 +48,7 @@ CREATE TABLE IF NOT EXISTS user_photos (
         original_filename VARCHAR(255), -- User's original filename
         file_path VARCHAR(500) NOT NULL, -- e.g., "uploads/users/{id}/photo_1.jpg"
         file_size INTEGER,
-        mime_type VARCHAR(50) NOT NULL CHECK (mime_type IN ('image/jpeg', 'image/png', 'image/gif')),
+        mime_type VARCHAR(50) NOT NULL CHECK (mime_type IN ('image/jpeg', 'image/png', 'image/gif', 'image/webp')), -- keep in sync with utils/image-type.ts
         is_primary BOOLEAN DEFAULT FALSE,
         display_order INTEGER DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -102,7 +102,7 @@ CREATE TABLE IF NOT EXISTS user_likes (
 		id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 		liker_id UUID REFERENCES users(id) ON DELETE CASCADE,
 		liked_id UUID REFERENCES users(id) ON DELETE CASCADE,
-		is_like BOOLEAN NOT NULL, -- true for like, false for dislike
+		is_like BOOLEAN NOT NULL DEFAULT true, -- true for like, false for a pass (no API sets it yet)
 		created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 		UNIQUE(liker_id, liked_id) -- Prevent duplicate likes
 );
@@ -113,7 +113,8 @@ CREATE TABLE IF NOT EXISTS matches (
 		user1_id UUID REFERENCES users(id) ON DELETE CASCADE,
 		user2_id UUID REFERENCES users(id) ON DELETE CASCADE,
 		created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-		UNIQUE(user1_id, user2_id)
+		UNIQUE(user1_id, user2_id),
+		CHECK (user1_id < user2_id) -- the pair is stored sorted
 );
 
 -- Create profile views table
@@ -139,7 +140,8 @@ CREATE TABLE IF NOT EXISTS user_reports (
 		reporter_id UUID REFERENCES users(id) ON DELETE CASCADE,
 		reported_id UUID REFERENCES users(id) ON DELETE CASCADE,
 		reason VARCHAR(255),
-		created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+		created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+		UNIQUE(reporter_id, reported_id) -- one report per pair; a repeat is a no-op
 );
 
 -- Create indexes for performance
@@ -148,7 +150,7 @@ CREATE INDEX idx_user_likes_liked ON user_likes(liked_id);
 CREATE INDEX idx_matches_user1 ON matches(user1_id);
 CREATE INDEX idx_matches_user2 ON matches(user2_id);
 CREATE INDEX idx_profile_views_viewer ON profile_views(viewer_id);
-CREATE INDEX idx_profile_views_viewed ON profile_views(viewed_id);
+CREATE INDEX idx_profile_views_viewed ON profile_views(viewed_id, created_at DESC);
 CREATE INDEX idx_users_last_seen ON users(last_seen);
 CREATE INDEX idx_users_online_status ON users(online_status);
 
@@ -176,10 +178,17 @@ END;
 $$ LANGUAGE plpgsql;
 
 -- Function to update profile view counter
+-- views_count counts distinct viewers: a second visit by the same user adds a row (for the
+-- visitors list) but not a view.
 CREATE OR REPLACE FUNCTION update_view_counter()
 RETURNS TRIGGER AS $$
 BEGIN
-    UPDATE users SET views_count = views_count + 1 WHERE id = NEW.viewed_id;
+    IF NOT EXISTS (
+        SELECT 1 FROM profile_views
+        WHERE viewer_id = NEW.viewer_id AND viewed_id = NEW.viewed_id AND id <> NEW.id
+    ) THEN
+        UPDATE users SET views_count = views_count + 1 WHERE id = NEW.viewed_id;
+    END IF;
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
@@ -214,12 +223,43 @@ CREATE TRIGGER match_counter_trigger
     AFTER INSERT OR DELETE ON matches
     FOR EACH ROW EXECUTE FUNCTION update_match_counters();
 
+-- Fame rating, 0.0 to 5.0, computed here and never written by clients:
+--   fame = 5 * ( 0.5 * min(likes_received / max(views, 1), 1)   -- how often a visit becomes a like
+--              + 0.3 * min(matches, 20) / 20                     -- connections made
+--              + 0.2 * min(likes_received, 50) / 50 )            -- raw popularity
+-- views = distinct visitors. It is recomputed whenever one of the counters changes, and the
+-- counters are maintained by the triggers above (likes, profile views, matches).
+CREATE OR REPLACE FUNCTION compute_fame(likes INTEGER, views INTEGER, matches INTEGER)
+RETURNS DECIMAL(2,1) AS $$
+    SELECT ROUND((5 * (
+        0.5 * LEAST(GREATEST(likes, 0)::numeric / GREATEST(views, 1), 1)
+        + 0.3 * LEAST(GREATEST(matches, 0), 20) / 20.0
+        + 0.2 * LEAST(GREATEST(likes, 0), 50) / 50.0
+    ))::numeric, 1)::DECIMAL(2,1);
+$$ LANGUAGE sql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION refresh_fame_rating()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW.fame_rating := compute_fame(NEW.likes_received_count, NEW.views_count, NEW.matches_count);
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER fame_rating_trigger
+    BEFORE INSERT OR UPDATE OF likes_received_count, views_count, matches_count ON users
+    FOR EACH ROW EXECUTE FUNCTION refresh_fame_rating();
+
 CREATE TABLE IF NOT EXISTS chat_rooms (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user1_id UUID REFERENCES users(id) ON DELETE CASCADE,
     user2_id UUID REFERENCES users(id) ON DELETE CASCADE,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(user1_id, user2_id), -- one room per pair
+    CHECK (user1_id < user2_id) -- the pair is stored sorted
 );
+-- A room outlives an unlike so history is kept, but it is only usable while the pair is
+-- connected (a match and no block): the chat socket and REST layer check that.
 
 
 CREATE TABLE IF NOT EXISTS chat_messages (
@@ -273,7 +313,7 @@ CREATE TRIGGER validate_media_trigger
 -- Enum for type
 DO $$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'notification_type') THEN
-        CREATE TYPE notification_type AS ENUM ('LIKE', 'PROFILE_VIEW', 'MATCH', 'UNLIKE');
+        CREATE TYPE notification_type AS ENUM ('LIKE', 'PROFILE_VIEW', 'MATCH', 'UNLIKE', 'MESSAGE');
     END IF;
 END $$;
 

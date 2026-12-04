@@ -1,14 +1,18 @@
-import crypto from "node:crypto";
 import process from "node:process";
 import { env } from "@config/env";
-import nodemailer from "nodemailer";
 import type { Transporter } from "nodemailer";
+import nodemailer from "nodemailer";
 import type SMTPTransport from "nodemailer/lib/smtp-transport";
 import type StreamTransport from "nodemailer/lib/stream-transport";
 import { logger } from "../server";
 
+interface SendInfo {
+	accepted?: unknown[];
+	rejected?: unknown[];
+}
+
 /**
- * Email service for sending various types of emails
+ * Email service for account emails. Links point at the frontend (CORS_ORIGIN).
  */
 export class EmailService {
 	private transporter: Transporter;
@@ -28,78 +32,54 @@ export class EmailService {
 				port: Number(process.env.EMAIL_PORT),
 				auth: {
 					user: process.env.EMAIL_USER,
-					pass: process.env.EMAIL_API_PSW, // Fixed: use existing env var
+					pass: process.env.EMAIL_API_PSW,
 				},
 			};
 			this.transporter = nodemailer.createTransport(options);
 		}
 	}
 
-	/**
-	 * Generate a secure verification token
-	 */
-	generateVerificationToken(): string {
-		return crypto.randomUUID();
+	private async send(to: string, subject: string, html: string, what: string): Promise<void> {
+		try {
+			const info: SendInfo = await this.transporter.sendMail({
+				from: process.env.EMAIL_FROM,
+				to,
+				subject,
+				html,
+			});
+			if ((info.accepted?.length ?? 0) > 0 || env.NODE_ENV === "test") {
+				logger.info(`${what} email sent`);
+			} else {
+				logger.error(`${what} email rejected: ${info.rejected?.join(", ")}`);
+			}
+		} catch (error) {
+			logger.error(`Error sending ${what} email: ${error}`);
+			if (env.NODE_ENV !== "test") {
+				throw new Error(`Failed to send ${what} email`);
+			}
+		}
 	}
 
-	/**
-	 * Send email verification link
-	 */
 	async sendVerificationEmail(email: string, token: string): Promise<void> {
-		try {
-			const verificationLink = `${this.baseUrl}/auth/verifyEmail?token=${token}`;
-
-			const ret = await this.transporter.sendMail({
-				from: process.env.EMAIL_FROM,
-				to: email,
-				subject: "Verify your Matcha account",
-				html: `<p>Please verify your email by clicking the link below:</p>
-                        <a href="${verificationLink}">Verify Email</a>`,
-			});
-
-			type SendInfo = { accepted?: string[]; rejected?: string[] };
-			const info = ret as unknown as SendInfo;
-			if (info.accepted?.length && info.accepted.length > 0 || env.NODE_ENV === "test")
-				logger.info(`Verification email sent to ${email}`);
-			else logger.error(`Failed to send verification email to ${email}: ${info.rejected?.join(", ")}`);
-		} catch (error) {
-			logger.error(`Error sending verification email to ${email}: ${error}`);
-			// In test, don't fail user registration due to email issues
-			if (env.NODE_ENV !== "test") {
-				throw new Error("Failed to send verification email");
-			}
-		}
+		const link = `${this.baseUrl}/auth/verifyEmail?token=${encodeURIComponent(token)}`;
+		await this.send(
+			email,
+			"Verify your Matcha account",
+			`<p>Please verify your email by clicking the link below:</p><a href="${link}">Verify Email</a>`,
+			"verification",
+		);
 	}
 
-	/**
-	 * Send password reset email
-	 */
+	/** The link opens the frontend's reset page; the token is single-use and valid for 1 hour. */
 	async sendPasswordResetEmail(email: string, token: string): Promise<void> {
-		try {
-			const resetLink = `${this.baseUrl}/auth/resetPassword?token=${token}`;
-
-			const ret = await this.transporter.sendMail({
-				from: process.env.EMAIL_FROM,
-				to: email,
-				subject: "Reset your Matcha password",
-				html: `<p>Please reset your password by clicking the link below:</p>
-        <a href="${resetLink}">Reset Password</a>`,
-			});
-
-			type SendInfo = { accepted?: string[]; rejected?: string[] };
-			const info = ret as unknown as SendInfo;
-			if (info.accepted?.length && info.accepted.length > 0 || env.NODE_ENV === "test")
-				logger.info(`Password reset email sent to ${email}`);
-			else
-				logger.error(`Failed to send password reset email to ${email}: ${info.rejected?.join(", ")}`);
-		} catch (error) {
-			logger.error(`Error sending password reset email to ${email}: ${error}`);
-			if (env.NODE_ENV !== "test") {
-				throw new Error("Failed to send password reset email");
-			}
-		}
+		const link = `${this.baseUrl}/reset-password?token=${encodeURIComponent(token)}`;
+		await this.send(
+			email,
+			"Reset your Matcha password",
+			`<p>Reset your password with the link below. It expires in one hour.</p><a href="${link}">Reset Password</a>`,
+			"password reset",
+		);
 	}
 }
 
-// Export a singleton instance
 export const emailService = new EmailService();

@@ -1,96 +1,43 @@
 import { NotificationService } from "@services/notification.service";
+import { notFound, parseUuidParam, requireUserId } from "@utils/http";
 import { extractPaginationQuery } from "@utils/pagination";
 import type { Request, Response } from "express";
-import { logger } from "../server";
 import { emitAllNotificationsRead, emitNotificationRead } from "../sockets/notifications.socket";
 
+/** Errors are thrown and rendered by the global error handler (Express 5 forwards rejections). */
 export class NotificationController {
 	constructor(private service: NotificationService = new NotificationService()) {}
 
 	list = async (req: Request, res: Response) => {
-		const userId = res.locals?.user?.id;
-		if (!userId) return res.status(401).json({ error: "Unauthorized" });
-		try {
-			const pagination = extractPaginationQuery(req);
-			const page = pagination.page ?? 1;
-			const limit = pagination.limit ?? 10;
-			const result = await this.service.list(
-				userId,
-				page,
-				limit,
-				pagination.sort,
-				pagination.order,
-			);
-			res.json(result);
-		} catch (e) {
-			logger.error(e, "Failed to list notifications");
-			res.status(500).json({ error: "SERVER_ERROR", message: "Failed to list notifications" });
-		}
+		const userId = requireUserId(res);
+		const { page, limit, sort, order } = extractPaginationQuery(req);
+		res.json(await this.service.list(userId, page ?? 1, limit ?? 10, sort, order));
 	};
 
 	listUnread = async (req: Request, res: Response) => {
-		const userId = res.locals?.user?.id;
-		if (!userId) return res.status(401).json({ error: "Unauthorized" });
-		try {
-			const pagination = extractPaginationQuery(req);
-			const page = pagination.page ?? 1;
-			const limit = pagination.limit ?? 10;
-			const result = await this.service.listUnread(userId, page, limit);
-			res.json(result);
-		} catch (e) {
-			logger.error(e, "Failed to list unread notifications");
-			res
-				.status(500)
-				.json({ error: "SERVER_ERROR", message: "Failed to list unread notifications" });
-		}
+		const userId = requireUserId(res);
+		const { page, limit } = extractPaginationQuery(req);
+		res.json(await this.service.listUnread(userId, page ?? 1, limit ?? 10));
 	};
 
 	unreadCount = async (_req: Request, res: Response) => {
-		const userId = res.locals?.user?.id;
-		if (!userId) return res.status(401).json({ error: "Unauthorized" });
-		try {
-			const data = await this.service.unreadCount(userId);
-			res.json(data);
-		} catch (e) {
-			logger.error(e, "Failed to get unread count");
-			res.status(500).json({ error: "SERVER_ERROR", message: "Failed to get unread count" });
-		}
+		const userId = requireUserId(res);
+		res.json(await this.service.unreadCount(userId));
 	};
 
 	markRead = async (req: Request, res: Response) => {
-		const userId = res.locals?.user?.id;
-		if (!userId) return res.status(401).json({ error: "Unauthorized" });
-		const { id } = req.params;
-		try {
-			const row = await this.service.markRead(userId, id);
-			if (!row)
-				return res.status(404).json({ error: "NOT_FOUND", message: "Notification not found" });
-
-			// Emit real-time notification read event
-			emitNotificationRead(userId, id);
-
-			res.json(row);
-		} catch (e) {
-			logger.error(e, "Failed to mark notification read");
-			res.status(500).json({ error: "SERVER_ERROR", message: "Failed to mark notification read" });
-		}
+		const userId = requireUserId(res);
+		const id = parseUuidParam(req.params.id, "Notification");
+		const row = await this.service.markRead(userId, id);
+		if (!row) throw notFound("Notification not found");
+		emitNotificationRead(userId, id);
+		res.json(row);
 	};
 
 	markAllRead = async (_req: Request, res: Response) => {
-		const userId = res.locals?.user?.id;
-		if (!userId) return res.status(401).json({ error: "Unauthorized" });
-		try {
-			const result = await this.service.markAllRead(userId);
-
-			// Emit real-time notification for all read
-			emitAllNotificationsRead(userId);
-
-			res.json(result);
-		} catch (e) {
-			logger.error(e, "Failed to mark all notifications read");
-			res
-				.status(500)
-				.json({ error: "SERVER_ERROR", message: "Failed to mark all notifications read" });
-		}
+		const userId = requireUserId(res);
+		const result = await this.service.markAllRead(userId);
+		emitAllNotificationsRead(userId);
+		res.json(result);
 	};
 }
