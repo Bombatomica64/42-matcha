@@ -22,6 +22,12 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+        ports:
+          - 5432:5432
+      redis:
+        image: redis:8.2-alpine
+        ports:
+          - 6379:6379
 
     steps:
     - name: Checkout code
@@ -60,22 +66,12 @@ jobs:
       working-directory: ./Back-End
       env:
         NODE_ENV: test
-        DB_HOST: localhost
-        DB_PORT: 5432
-        DB_NAME: matcha_test
-        DB_USER: postgres
-        DB_PASSWORD: postgres
+        DATABASE_URL: postgres://postgres:postgres@localhost:5432/matcha_test
+        REDIS_URL: redis://localhost:6379
         JWT_SECRET: test-jwt-secret-for-ci
-        JWT_REFRESH_SECRET: test-refresh-secret-for-ci
+        SESSION_SECRET: test-session-secret-for-ci
         CORS_ORIGIN: http://localhost:4200
         API_URL: http://localhost:3001
-        EMAIL_HOST: localhost
-        EMAIL_PORT: 587
-        EMAIL_USER: test@example.com
-        EMAIL_PASSWORD: test-password
-        EMAIL_FROM: noreply@matcha-test.com
-        UPLOAD_DIR: uploads/test
-        MAX_FILE_SIZE: 5242880
       run: npm run test:ci
 
     - name: Upload coverage reports
