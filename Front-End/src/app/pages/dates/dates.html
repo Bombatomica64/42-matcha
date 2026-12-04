@@ -102,7 +102,17 @@
             </div>
           </li>
         } @empty {
-          <li class="dates__empty">{{ activeTab().empty }}</li>
+          <li class="dates__empty">
+            <app-empty-state
+              [motif]="activeTab().motif"
+              [title]="activeTab().emptyTitle"
+              [detail]="activeTab().emptyDetail"
+            >
+              @if (activeTab().emptyAction; as cta) {
+                <a class="btn" [routerLink]="cta.link">{{ cta.label }}</a>
+              }
+            </app-empty-state>
+          </li>
         }
       </ul>
     }

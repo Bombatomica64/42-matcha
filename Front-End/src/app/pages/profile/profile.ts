@@ -11,7 +11,7 @@ import { TagEditor } from "../../components/tag-editor/tag-editor";
 import { Icon } from "../../components/ui/icon";
 import { Api, apiErrorMessage } from "../../services/api";
 import { Geolocation } from "../../services/geolocation";
-import { ProfileService } from "../../services/profile";
+import { PROFILE_STEPS_TOTAL, ProfileService } from "../../services/profile";
 import { ToastService } from "../../services/toast";
 
 export interface ProfileModel {
@@ -75,13 +75,25 @@ function serverField(f: FieldTree<ProfileModel>, message: string): FieldTree<str
 				</header>
 			}
 
-			@if (missing().length) {
-				<section class="alert info hints" aria-labelledby="hints-title">
-					<h2 id="hints-title">Complete your profile</h2>
-					<p>A complete profile gets better suggestions and more attention. Still missing:</p>
-					<ul>
-						@for (item of missing(); track item) {
-							<li>{{ item }}</li>
+			@if (missingSteps().length) {
+				<section class="card hints" aria-labelledby="hints-title">
+					<div class="hints-head">
+						<div>
+							<h2 id="hints-title">Finish setting up your profile</h2>
+							<p class="muted">
+								A thoughtful profile makes it much easier for people nearby to start a real conversation.
+							</p>
+						</div>
+						<span class="chip accent">{{ completedSteps() }} / {{ totalSteps }} ready</span>
+					</div>
+					<div class="progress" aria-hidden="true">
+						<span [style.inline-size.%]="(completedSteps() / totalSteps) * 100"></span>
+					</div>
+					<ul class="checklist">
+						@for (item of missingSteps(); track item.label) {
+							<li>
+								<a [routerLink]="[]" [fragment]="item.fragment">{{ item.action }}</a>
+							</li>
 						}
 					</ul>
 				</section>
@@ -201,13 +213,64 @@ function serverField(f: FieldTree<ProfileModel>, message: string): FieldTree<str
 			margin-block-start: var(--space-2);
 		}
 		.hints {
+			border-inline-start: 4px solid var(--color-accent);
+			background: var(--color-surface);
+		}
+		.hints-head {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: flex-start;
+			justify-content: space-between;
+			gap: var(--space-3);
+
 			h2 {
-				font-size: var(--font-size-md);
-				margin-block-end: var(--space-2);
+				font-size: var(--font-size-lg);
+				margin-block-end: var(--space-1);
 			}
-			ul {
-				margin: var(--space-2) 0 0;
-				padding-inline-start: var(--space-5);
+			p {
+				font-size: var(--font-size-sm);
+			}
+		}
+		.progress {
+			block-size: 0.375rem;
+			border-radius: var(--radius-full);
+			background: var(--color-surface-2);
+			overflow: hidden;
+
+			span {
+				display: block;
+				block-size: 100%;
+				border-radius: inherit;
+				background: var(--color-accent);
+				transition: inline-size 0.3s ease;
+			}
+		}
+		.checklist {
+			display: grid;
+			gap: var(--space-2);
+			margin: 0;
+			padding: 0;
+			list-style: none;
+
+			li {
+				display: flex;
+				align-items: baseline;
+				gap: var(--space-2);
+				font-size: var(--font-size-sm);
+
+				&::before {
+					content: "";
+					inline-size: 0.45rem;
+					block-size: 0.45rem;
+					border-radius: 50%;
+					border: 1.5px solid var(--color-accent);
+					flex-shrink: 0;
+				}
+			}
+		}
+		@media (prefers-reduced-motion: reduce) {
+			.progress span {
+				transition: none;
 			}
 		}
 		section.card {
@@ -233,7 +296,9 @@ export class Profile {
 	protected readonly maxBirthDate = yearsAgo(MIN_AGE);
 
 	protected readonly me = this.profile.profile;
-	protected readonly missing = this.profile.missing;
+	protected readonly missingSteps = this.profile.missingSteps;
+	protected readonly completedSteps = this.profile.completedSteps;
+	protected readonly totalSteps = PROFILE_STEPS_TOTAL;
 	protected readonly mainPhoto = computed(() => this.api.mediaUrl(this.me()?.main_photo_url));
 	protected readonly error = signal<string | null>(null);
 

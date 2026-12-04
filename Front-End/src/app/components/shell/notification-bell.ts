@@ -4,11 +4,12 @@ import { RouterLink } from "@angular/router";
 import type { AppNotification } from "../../../types/matcha";
 import { Api } from "../../services/api";
 import { describeNotification, NotificationService, notificationLink } from "../../services/notification";
+import { EmptyState } from "../ui/empty-state";
 import { Icon } from "../ui/icon";
 
 @Component({
 	selector: "app-notification-bell",
-	imports: [RouterLink, DatePipe, Icon],
+	imports: [RouterLink, DatePipe, EmptyState, Icon],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	host: {
 		"(document:click)": "onDocumentClick($event)",
@@ -72,7 +73,12 @@ import { Icon } from "../ui/icon";
 						}
 					</ul>
 				} @else {
-					<p class="empty">No notifications yet.</p>
+					<app-empty-state
+						motif="enso"
+						[compact]="true"
+						title="All quiet for now"
+						detail="Likes, profile views, and messages will appear here as they happen."
+					/>
 				}
 			</section>
 		}

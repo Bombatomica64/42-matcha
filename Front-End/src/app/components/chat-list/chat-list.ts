@@ -4,6 +4,7 @@ import type { ChatParticipant, ChatRoom } from "../../../types/matcha";
 import { Api } from "../../services/api";
 import { ChatService } from "../../services/chat";
 import { NotificationService } from "../../services/notification";
+import { EmptyState } from "../ui/empty-state";
 import { Icon } from "../ui/icon";
 
 interface ChatListItem {
@@ -16,7 +17,7 @@ interface ChatListItem {
 /** Conversations with the users you are connected to. */
 @Component({
 	selector: "app-chat-list",
-	imports: [RouterLink, RouterLinkActive, Icon],
+	imports: [RouterLink, RouterLinkActive, EmptyState, Icon],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	template: `
 		<h2 class="title">Conversations</h2>
@@ -43,7 +44,14 @@ interface ChatListItem {
 				}
 			</ul>
 		} @else if (chat.loaded()) {
-			<p class="empty">No conversations yet. When you and someone like each other, you can chat here.</p>
+			<app-empty-state
+				motif="pair"
+				[compact]="true"
+				title="No conversations yet"
+				detail="When you and someone both like each other, your conversation opens here."
+			>
+				<a class="btn small" routerLink="/discover">Browse Discover</a>
+			</app-empty-state>
 		}
 	`,
 	styles: `

@@ -49,7 +49,7 @@ export class VerifyEmail {
 
 	private async verify(): Promise<void> {
 		if (!this.token()) {
-			this.message.set("This confirmation link is incomplete.");
+			this.message.set("This confirmation link is incomplete. Open the full link from your email, or sign up again.");
 			this.state.set("error");
 			return;
 		}
@@ -57,7 +57,9 @@ export class VerifyEmail {
 			await this.auth.verifyEmail(this.token());
 			this.state.set("ok");
 		} catch (err) {
-			this.message.set(apiErrorMessage(err, "This confirmation link is invalid or has expired."));
+			this.message.set(
+				apiErrorMessage(err, "This confirmation link is invalid or has expired. Try logging in or creating a new account."),
+			);
 			this.state.set("error");
 		}
 	}

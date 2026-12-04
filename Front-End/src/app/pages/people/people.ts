@@ -4,6 +4,7 @@ import { RouterLink } from "@angular/router";
 import type { Paginated, UserSummary } from "../../../types/matcha";
 import { InView } from "../../components/browse/in-view";
 import { Pager } from "../../components/browse/pager";
+import { EmptyState, type EmptyMotif } from "../../components/ui/empty-state";
 import { Icon } from "../../components/ui/icon";
 import { Api } from "../../services/api";
 import { UsersService } from "../../services/users";
@@ -18,17 +19,37 @@ interface PersonRow {
 
 const PAGE_SIZE = 20;
 
-const COPY: Record<PeopleKind, { title: string; intro: string; empty: string; when: string }> = {
+const COPY: Record<
+	PeopleKind,
+	{
+		title: string;
+		intro: string;
+		emptyTitle: string;
+		emptyDetail: string;
+		emptyAction: string;
+		emptyLink: string;
+		motif: EmptyMotif;
+		when: string;
+	}
+> = {
 	visitors: {
 		title: "Who viewed your profile",
 		intro: "People who opened your profile, most recent first.",
-		empty: "Nobody has viewed your profile yet.",
+		emptyTitle: "No visitors yet",
+		emptyDetail: "A clear profile photo and a few interest tags make it easier for nearby people to find you.",
+		emptyAction: "Edit your profile",
+		emptyLink: "/profile",
+		motif: "enso",
 		when: "Viewed",
 	},
 	likers: {
 		title: "Who likes you",
 		intro: "People who liked your profile. Like them back to connect and chat.",
-		empty: "Nobody has liked your profile yet.",
+		emptyTitle: "No likes yet",
+		emptyDetail: "Explore people in Discover and like the profiles that catch your eye — mutual likes open a chat.",
+		emptyAction: "Browse Discover",
+		emptyLink: "/discover",
+		motif: "pair",
 		when: "Liked",
 	},
 };
@@ -36,7 +57,7 @@ const COPY: Record<PeopleKind, { title: string; intro: string; empty: string; wh
 /** /me/visitors and /me/likers: the route data picks the list. */
 @Component({
 	selector: "app-people",
-	imports: [RouterLink, DatePipe, Icon, InView],
+	imports: [RouterLink, DatePipe, EmptyState, Icon, InView],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	template: `
 		<section class="page">
@@ -82,7 +103,11 @@ const COPY: Record<PeopleKind, { title: string; intro: string; empty: string; wh
 					}
 				</ul>
 			} @else if (!pager.loading() && !pager.error()) {
-				<p class="empty card">{{ copy().empty }}</p>
+				<div class="card">
+					<app-empty-state [motif]="copy().motif" [title]="copy().emptyTitle" [detail]="copy().emptyDetail">
+						<a class="btn small" [routerLink]="copy().emptyLink">{{ copy().emptyAction }}</a>
+					</app-empty-state>
+				</div>
 			}
 			@if (pager.error(); as error) {
 				<p class="alert error" role="alert">

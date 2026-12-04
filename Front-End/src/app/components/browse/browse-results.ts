@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, input } from "@angular/core";
 import type { PublicUser } from "../../../types/matcha";
+import { EmptyState } from "../ui/empty-state";
 import { InView } from "./in-view";
 import type { Pager } from "./pager";
 import { UserCard } from "./user-card";
@@ -7,7 +8,7 @@ import { UserCard } from "./user-card";
 /** Grid of profile cards that loads the next page when the end comes into view. */
 @Component({
 	selector: "app-browse-results",
-	imports: [UserCard, InView],
+	imports: [EmptyState, UserCard, InView],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	template: `
 		@if (pager().total(); as total) {
@@ -20,7 +21,7 @@ import { UserCard } from "./user-card";
 				}
 			</ul>
 		} @else if (!pager().loading() && !pager().error()) {
-			<p class="empty">{{ emptyText() }}</p>
+			<app-empty-state motif="enso" [title]="emptyText()" [detail]="emptyDetail()" />
 		}
 		@if (pager().error(); as error) {
 			<p class="alert error" role="alert">
@@ -65,4 +66,5 @@ import { UserCard } from "./user-card";
 export class BrowseResults {
 	readonly pager = input.required<Pager<PublicUser>>();
 	readonly emptyText = input("No profiles match these criteria.");
+	readonly emptyDetail = input("Try loosening an age, distance, or interest filter to widen the circle.");
 }
