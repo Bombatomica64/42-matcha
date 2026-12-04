@@ -1,63 +1,58 @@
-# 42-matcha
+# Matcha
 
--- Example: Find potential matches nearby
-SELECT u.* FROM users u 
-WHERE ST_DWithin(u.location, $1, 5000) -- 5km radius
-AND u.age BETWEEN $2 AND $3
-AND u.id NOT IN (SELECT liked_user_id FROM likes WHERE user_id = $4)
+A dating site built for the 42 school "Matcha" project. The subject is in [matcha.md](matcha.md) ([matcha.pdf](matcha.pdf)).
 
-## Ideal Folder Structure
+| Part | Stack | Folder |
+|---|---|---|
+| API and realtime | Express 5, TypeScript, raw SQL via `pg`, Socket.IO, BullMQ on Redis | `Back-End/` |
+| Web client | Angular 20 (SSR), PrimeNG, Tailwind | `Front-End/` |
+| Database | PostgreSQL 17 with PostGIS; schema in `init.sql` and `procedures.sql` | `Db/` |
+| API contract | OpenAPI and AsyncAPI specs, generated TypeScript types | `api-schema/` |
 
-Back-End/
-├── src/
-│   ├── controllers/           # Route handlers
-│   │   ├── auth.controller.ts
-│   │   ├── user.controller.ts
-│   │   ├── profile.controller.ts
-│   │   ├── match.controller.ts
-│   │   ├── chat.controller.ts
-│   │   └── notification.controller.ts
-│   ├── middleware/            # Custom middleware
-│   │   ├── auth.middleware.ts
-│   │   ├── validation.middleware.ts
-│   │   └── upload.middleware.ts
-│   ├── models/               # Database models/schemas
-│   │   ├── user.model.ts
-│   │   ├── profile.model.ts
-│   │   ├── match.model.ts
-│   │   └── message.model.ts
-│   ├── routes/               # Route definitions
-│   │   ├── auth.routes.ts
-│   │   ├── user.routes.ts
-│   │   ├── profile.routes.ts
-│   │   ├── match.routes.ts
-│   │   └── chat.routes.ts
-│   ├── services/             # Business logic
-│   │   ├── auth.service.ts
-│   │   ├── email.service.ts
-│   │   ├── matching.service.ts
-│   │   ├── location.service.ts
-│   │   └── notification.service.ts
-│   ├── utils/                # Helper functions
-│   │   ├── database.ts
-│   │   ├── validation.ts
-│   │   ├── jwt.ts
-│   │   └── constants.ts
-│   ├── types/                # TypeScript type definitions
-│   │   ├── user.types.ts
-│   │   ├── api.types.ts
-│   │   └── database.types.ts
-│   ├── config/               # Configuration files
-│   │   ├── database.config.ts
-│   │   └── app.config.ts
-│   └── index.ts              # Main entry point
-├── uploads/                  # File uploads (photos)
-├── tests/                    # Test files
-│   ├── auth.test.ts
-│   ├── user.test.ts
-│   └── matching.test.ts
-├── dist/                     # Compiled TypeScript
-├── package.json
-├── tsconfig.json
-└── .env
+## Run it
 
+```bash
+cp Db/.env.example Db/.env               # pick a DB password
+cp Back-End/.env.example Back-End/.env   # same password in DATABASE_URL, set JWT_SECRET, SESSION_SECRET and SMTP
+docker compose up -d --build
+```
+
+- Frontend: http://localhost:4200
+- API: http://localhost:3000. Swagger is at `/api-docs`.
+
+On first start the API seeds 500 profiles into the empty database. Every seeded account uses the password `Password123!`.
+
+Verification and password-reset emails need working SMTP settings in `Back-End/.env`. For local testing, any SMTP catcher works, for example Mailpit on port 1025.
+
+Production runs behind Traefik and a Cloudflare tunnel: `docker compose --profile prod up -d`. This also needs `CLOUDFLARE_TOKEN` in a root `.env`.
+
+## Develop without Docker for the apps
+
+```bash
+# start only the dependencies
+docker compose up -d db redis
+
+# API on :3000. Point DATABASE_URL/REDIS_URL at localhost, or expose the ports.
+npm --prefix Back-End ci && npm --prefix Back-End run dev
+
+# Web client on :4200, talking to http://localhost:3000
+npm --prefix Front-End ci --legacy-peer-deps && npm --prefix Front-End start -- --configuration=debug
+```
+
+## Tests and checks
+
+```bash
+cd Back-End
+npm run test:db:start   # throw-away Postgres on :5433 and Redis on :6380
+npm test
+npm run test:db:stop
+npm run lint            # Biome
+npx tsc --noEmit
+
+cd ../Front-End
+npx ng build            # must build without errors or warnings
+```
+
+## Secrets
+
+All credentials live in git-ignored `.env` files. Only the `*.env.example` templates are committed.
