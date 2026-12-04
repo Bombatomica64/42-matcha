@@ -35,8 +35,8 @@ export class MatchRepository extends BaseRepository<Match> {
 		super(pool, {
 			tableName: "matches",
 			primaryKey: "id",
+			columns: ["user1_id", "user2_id", "created_at"],
 			autoManagedColumns: ["id", "created_at"],
-			defaultTextFields: [],
 			defaultOrderBy: "created_at",
 			defaultOrderDirection: "DESC",
 		});

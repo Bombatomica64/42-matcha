@@ -1,192 +1,122 @@
 /**
- * Mapping utilities between database entities and API types
- * This allows us to keep clean separation between internal models and API contracts
+ * DB user -> API shapes. Private fields are stripped here:
+ * - toPublicUser: any user other than the caller. Never email, password or tokens.
+ * - toSelfUser: the caller's own profile, adds email, location_manual, has_profile_picture.
  */
-
 import type { components } from "@generated/typescript/api";
-import type { User as DbUser } from "@models/user.entity";
-import { logger } from "../server";
+import type { Photo } from "@models/photo.entity";
+import type { GeoJsonPoint, LatLng, User, UserUpdate } from "@models/user.entity";
 
-// API types for convenience
 type ApiUser = components["schemas"]["User"];
-type ApiPhoto = components["schemas"]["Photo"];
 
-/**
- * Convert database User entity to API User response
- * This handles the complex database relations and flattens them for API consumption
- */
-export function dbUserToApiUser(dbUser: DbUser): ApiUser {
-	let location: { latitude: number; longitude: number } | undefined;
+export interface PublicUser {
+	id: string;
+	name: string;
+	first_name: string | null;
+	last_name: string | null;
+	birth_date: string | null;
+	age: number | null;
+	bio: string | null;
+	gender: User["gender"];
+	sexual_orientation: User["sexual_orientation"];
+	location: LatLng | null;
+	fame_rating: number;
+	online_status: boolean;
+	last_seen: string;
+	photos: Photo[];
+	main_photo_url: string | null;
+	hashtags: string[];
+	likes_received: number;
+	views: number;
+	matches: number;
+}
 
-	if (
-		dbUser.location &&
-		typeof dbUser.location === "object" &&
-		"coordinates" in dbUser.location &&
-		Array.isArray(dbUser.location.coordinates) &&
-		dbUser.location.coordinates.length === 2
-	) {
-		// GeoJSON Point coordinates are [longitude, latitude]
-		const [lon, lat] = dbUser.location.coordinates as [number, number];
-		location = { latitude: lat, longitude: lon };
-	}
+export interface SelfUser extends PublicUser {
+	email: string;
+	location_manual: boolean;
+	has_profile_picture: boolean;
+}
 
-	const photos: ApiPhoto[] =
-		dbUser.photos?.map((photo) => ({
-			id: photo.id,
-			user_id: photo.user_id,
-			filename: photo.filename ?? "",
-			original_filename: photo.original_filename,
-			image_url: photo.file_path,
-			file_size: photo.file_size,
-			mime_type: photo.mime_type ?? "image/jpeg",
-			is_main: photo.is_main,
-			display_order: photo.display_order ?? 0,
-			uploaded_at: photo.uploaded_at,
-		})) || [];
+function toIsoDate(value: Date | string | null): string | null {
+	if (value === null) return null;
+	const date = value instanceof Date ? value : new Date(value);
+	if (Number.isNaN(date.getTime())) return null;
+	// birth_date is a DATE: keep the calendar day regardless of the server's timezone.
+	const pad = (n: number) => String(n).padStart(2, "0");
+	return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
 
+export function ageFromBirthDate(birthDate: Date | string | null, now = new Date()): number | null {
+	if (birthDate === null) return null;
+	const date = birthDate instanceof Date ? birthDate : new Date(birthDate);
+	if (Number.isNaN(date.getTime())) return null;
+	let age = now.getFullYear() - date.getFullYear();
+	const beforeBirthday =
+		now.getMonth() < date.getMonth() ||
+		(now.getMonth() === date.getMonth() && now.getDate() < date.getDate());
+	if (beforeBirthday) age -= 1;
+	return age;
+}
+
+export function mainPhotoUrl(photos: Photo[]): string | null {
+	return photos.find((photo) => photo.is_main)?.image_url ?? null;
+}
+
+export function toPublicUser(user: User): PublicUser {
+	const photos = user.photos ?? [];
 	return {
-		id: dbUser.id,
-		email: dbUser.email,
-		name: dbUser.username, // Map username to name for API
-		birth_date: dbUser.birth_date?.toISOString(),
-		bio: dbUser.bio,
-		first_name: dbUser.first_name,
-		last_name: dbUser.last_name,
-		gender: dbUser.gender,
-		sexual_orientation: dbUser.sexual_orientation,
-		location: location,
-		fame_rating: dbUser.fame_rating,
-		online_status: dbUser.online_status,
-		likes_received: dbUser.likes_received_count,
-		views: dbUser.views_count,
-		matches: dbUser.matches_count,
-		// Convert database photos to API photos
-		photos: photos,
-		// Hashtags are already strings in DB
-		hashtags: dbUser.hashtags,
+		id: user.id,
+		name: user.username,
+		first_name: user.first_name,
+		last_name: user.last_name,
+		birth_date: toIsoDate(user.birth_date),
+		age: ageFromBirthDate(user.birth_date),
+		bio: user.bio,
+		gender: user.gender,
+		sexual_orientation: user.sexual_orientation,
+		location: user.location,
+		fame_rating: Number(user.fame_rating),
+		online_status: user.online_status,
+		last_seen: new Date(user.last_seen).toISOString(),
+		photos,
+		main_photo_url: mainPhotoUrl(photos),
+		hashtags: user.hashtags ?? [],
+		likes_received: user.likes_received_count,
+		views: user.views_count,
+		matches: user.matches_count,
 	};
 }
 
-/**
- * Convert API user data to database user data for creation
- * This handles the reverse mapping for user registration/updates
- */
-export function apiUserToDbUser(apiData: Partial<ApiUser>): Partial<DbUser> {
-	const dbData: Partial<DbUser> = {};
+export function toSelfUser(user: User): SelfUser {
+	const publicUser = toPublicUser(user);
+	return {
+		...publicUser,
+		email: user.email,
+		location_manual: user.location_manual,
+		has_profile_picture: publicUser.main_photo_url !== null,
+	};
+}
 
-	// Only map fields that are actually provided (not undefined)
-	if (apiData.name !== undefined) {
-		dbData.username = apiData.name || "";
-	}
-	if (apiData.email !== undefined) {
-		dbData.email = apiData.email || "";
-	}
-	if (apiData.birth_date !== undefined) {
-		dbData.birth_date = apiData.birth_date ? new Date(apiData.birth_date) : undefined;
-	}
-	if (apiData.bio !== undefined) {
-		dbData.bio = apiData.bio;
-	}
-	if (apiData.first_name !== undefined) {
-		dbData.first_name = apiData.first_name;
-	}
-	if (apiData.last_name !== undefined) {
-		dbData.last_name = apiData.last_name;
-	}
-	if (apiData.gender !== undefined) {
-		dbData.gender = apiData.gender;
-	}
+/** Validated profile input (API names) -> columns to write. */
+export function apiUserToDbUser(apiData: Partial<ApiUser>): UserUpdate {
+	const dbData: UserUpdate = {};
+	if (apiData.name !== undefined) dbData.username = apiData.name;
+	if (apiData.email !== undefined) dbData.email = apiData.email;
+	if (apiData.birth_date !== undefined) dbData.birth_date = new Date(apiData.birth_date);
+	if (apiData.bio !== undefined) dbData.bio = apiData.bio;
+	if (apiData.first_name !== undefined) dbData.first_name = apiData.first_name;
+	if (apiData.last_name !== undefined) dbData.last_name = apiData.last_name;
+	if (apiData.gender !== undefined) dbData.gender = apiData.gender;
 	if (apiData.sexual_orientation !== undefined) {
-		// Filter out 'other' since DB doesn't support it
+		// The DB has no 'other': an unset preference counts as bisexual.
 		dbData.sexual_orientation =
 			apiData.sexual_orientation === "other" ? "bisexual" : apiData.sexual_orientation;
 	}
-	if (apiData.location !== undefined) {
-		dbData.location =
-			apiData.location &&
-				apiData.location.longitude !== undefined &&
-				apiData.location.latitude !== undefined
-				? {
-					type: "Point",
-					coordinates: [apiData.location.longitude, apiData.location.latitude],
-				}
-				: undefined;
+	const { latitude, longitude } = apiData.location ?? {};
+	if (latitude !== undefined && longitude !== undefined) {
+		const point: GeoJsonPoint = { type: "Point", coordinates: [longitude, latitude] };
+		dbData.location = point;
+		dbData.location_manual = true;
 	}
-
 	return dbData;
-}
-
-/**
- * Create a privacy-safe user response (for public profiles)
- * This removes sensitive information when showing user to others
- */
-export function createPublicUserResponse(dbUser: DbUser, includeEmail: boolean = false): ApiUser {
-	const apiUser = dbUserToApiUser(dbUser);
-
-	if (!includeEmail) {
-		delete apiUser.email;
-	}
-
-	return apiUser;
-}
-
-/**
- * Create a minimal user response (for lists/search results)
- * This includes only essential information for performance
- */
-export function createMinimalUserResponse(dbUser: DbUser): Partial<ApiUser> {
-	return {
-		id: dbUser.id,
-		name: dbUser.username,
-		first_name: dbUser.first_name,
-		last_name: dbUser.last_name,
-		birth_date: dbUser.birth_date.getDate() ? dbUser.birth_date.toISOString() : undefined,
-		bio: dbUser.bio,
-		gender: dbUser.gender,
-		fame_rating: dbUser.fame_rating,
-		online_status: dbUser.online_status,
-		// Include only primary photo for performance
-		photos: dbUser.photos
-			?.filter((photo) => photo.is_main)
-			.slice(0, 1)
-			.map((photo) => ({
-				id: photo.id,
-				user_id: photo.user_id,
-				image_url: photo.file_path,
-				is_main: true,
-				uploaded_at: photo.uploaded_at,
-			})) as ApiPhoto[],
-		hashtags: dbUser.hashtags,
-	};
-}
-
-/**
- * Validate API user data against business rules
- */
-export function validateUserData(userData: Partial<ApiUser>): {
-	isValid: boolean;
-	errors: string[];
-} {
-	const errors: string[] = [];
-
-	if (userData.birth_date) {
-		const birthDate = new Date(userData.birth_date);
-		const age = new Date().getFullYear() - birthDate.getFullYear();
-		if (age < 18) {
-			errors.push("User must be at least 18 years old");
-		}
-	}
-
-	if (userData.bio && userData.bio.length > 500) {
-		errors.push("Bio must be 500 characters or less");
-	}
-
-	if (userData.hashtags && userData.hashtags.length > 10) {
-		errors.push("Maximum 10 hashtags allowed");
-	}
-
-	return {
-		isValid: errors.length === 0,
-		errors,
-	};
 }

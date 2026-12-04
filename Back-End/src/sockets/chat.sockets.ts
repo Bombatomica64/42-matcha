@@ -1,5 +1,5 @@
 import type { components } from "@generated/typescript/api";
-import { dbUserToApiUser } from "@mappers/user.mapper";
+import { toSelfUser } from "@mappers/user.mapper";
 import { ChatMessageRepository } from "@repositories/chatMessage.repository";
 import { ChatRoomRepository } from "@repositories/chatRoom.repository";
 import { UserRepository } from "@repositories/user.repository";
@@ -71,10 +71,10 @@ export function registerChatNamespace(io: Server) {
 			// Optionally verify signature fully
 			const verified = await verifyJwt(token);
 			if (!verified) return next(new Error("Token verification failed"));
-			const user = await userRepo.findById(decoded.userId);
+			const user = await userRepo.findUserById(decoded.userId);
 			if (!user) return next(new Error("User not found"));
 			socket.userId = decoded.userId;
-			socket.user = dbUserToApiUser(user);
+			socket.user = toSelfUser(user);
 			return next();
 		} catch (err) {
 			logger.error(`Socket auth error: ${err}`);

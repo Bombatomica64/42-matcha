@@ -1,63 +1,86 @@
 import type { Photo } from "./photo.entity";
 
-// User entity interface - matches your database schema
-export interface User {
+export type Gender = "male" | "female" | "other";
+export type SexualOrientation = "heterosexual" | "homosexual" | "bisexual";
+export type AuthProviderKind = "local" | "google" | "university";
+
+/** A position as the API exposes it. */
+export interface LatLng {
+	latitude: number;
+	longitude: number;
+}
+
+/** GeoJSON Point, [longitude, latitude]: what we write into `users.location`. */
+export interface GeoJsonPoint {
+	type: "Point";
+	coordinates: [number, number];
+}
+
+/** Columns of `users` that are safe to load for business logic. No password, no tokens. */
+export interface UserRow {
 	id: string;
 	username: string;
 	email: string;
-	birth_date: Date;
-	password: string;
-	bio?: string;
-	first_name: string;
-	last_name: string;
+	birth_date: Date | null;
+	bio: string | null;
+	first_name: string | null;
+	last_name: string | null;
 	activated: boolean;
-	gender: "male" | "female" | "other";
-	sexual_orientation: "heterosexual" | "homosexual" | "bisexual";
-	location?:
-		| {
-				type: "Point";
-				coordinates: [number, number]; // [longitude, latitude]
-		  }
-		| string;
+	profile_complete: boolean;
+	gender: Gender | null;
+	sexual_orientation: SexualOrientation | null;
+	location: LatLng | null;
 	location_manual: boolean;
 	fame_rating: number;
-	profile_complete: boolean;
 	last_seen: Date;
 	online_status: boolean;
-	email_verification_token?: string;
-	email_verified_at?: Date;
-	password_reset_token?: string;
-	password_reset_expires_at?: Date;
-	hashtags: string[];
-	photos: Photo[];
+	email_verified_at: Date | null;
+	likes_received_count: number;
+	likes_given_count: number;
+	views_count: number;
+	matches_count: number;
 	created_at: Date;
 	updated_at: Date;
-	// OAuth provider information
-	google_id?: string;
-	university_id?: string; // For SAML/university authentication
-	auth_provider?: "local" | "google" | "university";
-	// Computed/aggregated fields from database counters
-	likes_received_count?: number;
-	views_count?: number;
-	matches_count?: number;
+	google_id: string | null;
+	university_id: string | null;
+	auth_provider: AuthProviderKind | null;
 }
 
-// Types for creating/updating users
-export type CreateUserData = Omit<
-	User,
-	| "id"
-	| "created_at"
-	| "updated_at"
-	| "activated"
-	| "profile_complete"
-	| "fame_rating"
-	| "last_seen"
-	| "online_status"
-	| "photos"
-	| "hashtags"
+/** A user with its photos (ordered, API shape) and hashtag names. */
+export interface User extends UserRow {
+	hashtags: string[];
+	photos: Photo[];
+}
+
+/** Secret columns: only the auth service reads these, through dedicated queries. */
+export interface UserSecrets {
+	password: string;
+	email_verification_token: string | null;
+	password_reset_token: string | null;
+	password_reset_expires_at: Date | null;
+}
+
+/**
+ * Raw `SELECT *` row, as the generic repository methods see it. `location` is PostGIS'
+ * hex-encoded value there, so code that needs coordinates uses the dedicated queries instead.
+ */
+export type UserRecord = Omit<UserRow, "location"> & UserSecrets & { location: string | null };
+
+/** What may be written through UserRepository.updateUser(). */
+export type UserUpdate = Partial<
+	Omit<UserRecord, "id" | "created_at" | "updated_at" | "location"> & {
+		location: GeoJsonPoint | null;
+	}
 >;
 
-export type UpdateUserData = Partial<Omit<User, "id" | "created_at" | "updated_at">>;
+/** The row the login flow needs. */
+export interface UserCredentials {
+	id: string;
+	username: string;
+	password: string;
+	activated: boolean;
+	has_location: boolean;
+}
 
 export type RegisterUserData = {
 	username: string;
@@ -67,57 +90,11 @@ export type RegisterUserData = {
 	last_name: string;
 	birth_date: Date;
 	bio?: string;
-	gender: "male" | "female" | "other";
-	sexual_orientation: "heterosexual" | "homosexual" | "bisexual" | "other";
-	location?: {
-		type: "Point";
-		coordinates: [number, number];
-	};
+	gender: Gender;
+	sexual_orientation: SexualOrientation | "other";
+	location?: GeoJsonPoint;
 	location_manual?: boolean;
-	// OAuth provider information
 	google_id?: string;
 	university_id?: string;
-	auth_provider?: "local" | "google" | "university";
+	auth_provider?: AuthProviderKind;
 };
-
-// Additional interfaces from user.types.ts
-export interface UserLike {
-	id: string;
-	liker_id: string;
-	liked_id: string;
-	is_like: boolean;
-	created_at: Date;
-}
-
-export interface Match {
-	id: string;
-	user1_id: string;
-	user2_id: string;
-	created_at: Date;
-}
-
-export interface ProfileView {
-	id: string;
-	viewer_id: string;
-	viewed_id: string;
-	created_at: Date;
-}
-
-export interface Message {
-	id: string;
-	match_id: string;
-	sender_id: string;
-	content: string;
-	read_at?: Date;
-	created_at: Date;
-}
-
-export interface Notification {
-	id: string;
-	user_id: string;
-	type: "like" | "view" | "match" | "unlike" | "message";
-	related_user_id: string;
-	message?: string;
-	read_at?: Date;
-	created_at: Date;
-}

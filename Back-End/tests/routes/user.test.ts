@@ -85,9 +85,6 @@ describe("User Routes", () => {
 					latitude: 40.7128,
 					longitude: -74.006,
 				},
-				location_manual: false,
-				fame_rating: 3,
-				profile_complete: true,
 			};
 
 			const response = await request(app)

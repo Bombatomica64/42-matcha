@@ -2,47 +2,50 @@ import { createServer } from "node:http";
 import path from "node:path";
 import process from "node:process";
 import { env } from "@config/env";
-import type { components } from "@generated/typescript/api-nonextended";
+import type { SelfUser } from "@mappers/user.mapper";
 import { jwtMiddleware } from "@middleware/jwt.middleware";
+import { InvalidColumnError } from "@orm/base-repository";
 import authRoutes from "@routes/auth.routes";
 import chatRoutes from "@routes/chat.routes";
 import hashtagRoutes from "@routes/hashtag.routes";
 import notificationRoutes from "@routes/notification.routes";
 import photoRoutes from "@routes/photo.routes";
 import userRoutes from "@routes/user.routes";
+import { errorBody, HttpError } from "@utils/http";
 import cors from "cors";
-import session from "express-session";
-import passport from "./auth/passport.config";
-import express, { type Express } from "express";
+import express, { type Express, type NextFunction, type Request, type Response } from "express";
 import rateLimit from "express-rate-limit";
+import session from "express-session";
 import helmet from "helmet";
+import multer from "multer";
 import pino, { stdTimeFunctions } from "pino";
 import pinoHttp from "pino-http";
 import swaggerJSDoc from "swagger-jsdoc";
 import swaggerUi from "swagger-ui-express";
+import passport from "./auth/passport.config";
 import { pool } from "./database";
 
 const logger = pino({
 	name: "matcha-server",
-	...(env.NODE_ENV === "test" 
+	...(env.NODE_ENV === "test"
 		? { level: "silent" } // Silent logger for tests to avoid pino-pretty issues
 		: {
-			// Add caller information for debugging
-			base: {
-				pid: false, // Remove process ID for cleaner output
-			},
-			timestamp: stdTimeFunctions.isoTime,
-			transport: {
-				target: "pino-pretty",
-				options: {
-					colorize: true,
-					translateTime: "SYS:yyyy-mm-dd HH:MM:ss",
-					ignore: "hostname,pid", // Remove hostname and pid for cleaner output
-					// Show caller info when available
-					include: "level,time,caller,msg",
+				// Add caller information for debugging
+				base: {
+					pid: false, // Remove process ID for cleaner output
 				},
-			},
-		}),
+				timestamp: stdTimeFunctions.isoTime,
+				transport: {
+					target: "pino-pretty",
+					options: {
+						colorize: true,
+						translateTime: "SYS:yyyy-mm-dd HH:MM:ss",
+						ignore: "hostname,pid", // Remove hostname and pid for cleaner output
+						// Show caller info when available
+						include: "level,time,caller,msg",
+					},
+				},
+			}),
 });
 
 const app: Express = express();
@@ -51,7 +54,7 @@ const server = createServer(app);
 
 declare module "express-serve-static-core" {
 	interface Locals {
-		user?: components["schemas"]["User"];
+		user?: SelfUser;
 	}
 }
 
@@ -65,16 +68,18 @@ app.use(express.urlencoded({ extended: true }));
 
 // HTTP request/response logging (skip in tests to avoid noise)
 if (env.NODE_ENV !== "test") {
-	app.use(pinoHttp({ 
-		logger,
-		// Don't log health checks and static assets
-		autoLogging: {
-			ignore: (req) => 
-				req.url === "/health" || 
-				req.url?.startsWith("/uploads") ||
-				req.url?.startsWith("/api-docs")
-		}
-	}));
+	app.use(
+		pinoHttp({
+			logger,
+			// Don't log health checks and static assets
+			autoLogging: {
+				ignore: (req) =>
+					req.url === "/health" ||
+					req.url?.startsWith("/uploads") ||
+					req.url?.startsWith("/api-docs"),
+			},
+		}),
+	);
 }
 
 app.use(
@@ -211,10 +216,23 @@ app.get("/", (_req, res) => {
 	});
 });
 
-
-// Protected static serving of uploaded photos. Only authenticated users (JWT) can fetch.
-// Frontend can embed with <img src="${env.API_URL}/uploads/..."> and the browser will send cookies.
-app.use("/uploads", express.static(path.join(process.cwd(), "uploads")));
+// Uploaded photos are public on purpose: <img> tags cannot send a Bearer header. File names are
+// 128-bit random, so they cannot be enumerated. nosniff stops a browser from treating a file as
+// anything but its declared image type; CORP cross-origin lets the frontend (another origin)
+// display them, which helmet's default same-origin would block.
+app.use(
+	"/uploads",
+	express.static(path.join(process.cwd(), "uploads"), {
+		dotfiles: "deny",
+		index: false,
+		fallthrough: false,
+		setHeaders: (res) => {
+			res.setHeader("X-Content-Type-Options", "nosniff");
+			res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+			res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+		},
+	}),
+);
 app.use(jwtMiddleware);
 
 // API Routes
@@ -224,5 +242,50 @@ app.use("/photos", photoRoutes());
 app.use("/hashtags", hashtagRoutes());
 app.use("/chat", chatRoutes());
 app.use("/notifications", notificationRoutes());
+
+// Unknown routes and every error end here as `{ error: CODE, message }`.
+app.use((_req: Request, res: Response) => {
+	res.status(404).json(errorBody("NOT_FOUND", "Route not found"));
+});
+
+function errorStatus(err: unknown): number {
+	if (
+		typeof err === "object" &&
+		err !== null &&
+		"status" in err &&
+		typeof err.status === "number"
+	) {
+		return err.status;
+	}
+	return 500;
+}
+
+app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
+	if (res.headersSent) return next(err);
+	if (err instanceof HttpError) {
+		res.status(err.status).json(errorBody(err.code, err.message, err.details));
+		return;
+	}
+	if (err instanceof multer.MulterError) {
+		const tooLarge = err.code === "LIMIT_FILE_SIZE";
+		const code = tooLarge ? "FILE_TOO_LARGE" : "INVALID_UPLOAD";
+		res
+			.status(400)
+			.json(errorBody(code, tooLarge ? "Photos must be 5 MB or smaller" : err.message));
+		return;
+	}
+	if (err instanceof InvalidColumnError) {
+		res.status(400).json(errorBody("VALIDATION_ERROR", "Unknown field"));
+		return;
+	}
+	const status = errorStatus(err);
+	if (status < 500) {
+		// e.g. body-parser: malformed JSON (400) or a body that is too large (413)
+		res.status(status).json(errorBody("BAD_REQUEST", "Malformed request"));
+		return;
+	}
+	logger.error({ err, path: req.path }, "Unhandled error");
+	res.status(500).json(errorBody("SERVER_ERROR", "Internal server error"));
+});
 
 export { app, logger, server };
