@@ -5,6 +5,8 @@ import { ports, REPO_DIR, urls } from "./support/env.ts";
 
 const CI = !!process.env.CI;
 const secret = () => randomBytes(32).toString("hex");
+/** Milliseconds between browser actions, so a person can follow a headed run (test:visual). */
+const slowMo = Number(process.env.E2E_SLOW_MO) || 0;
 
 /** Fake camera and microphone, granted without a prompt (calls bonus). */
 const chromiumArgs = [
@@ -29,7 +31,7 @@ export default defineConfig({
 	forbidOnly: CI,
 	retries: 0,
 	workers: Number(process.env.E2E_WORKERS) || (CI ? 2 : 4),
-	timeout: 60_000,
+	timeout: slowMo ? 240_000 : 60_000,
 	expect: { timeout: 10_000 },
 	reporter: [["list"], ["html", { open: "never" }]],
 	use: {
@@ -40,11 +42,11 @@ export default defineConfig({
 	projects: [
 		{
 			name: "chromium",
-			use: { ...devices["Desktop Chrome"], launchOptions: { args: chromiumArgs } },
+			use: { ...devices["Desktop Chrome"], launchOptions: { args: chromiumArgs, slowMo } },
 		},
 		{
 			name: "firefox",
-			use: { ...devices["Desktop Firefox"], launchOptions: { firefoxUserPrefs } },
+			use: { ...devices["Desktop Firefox"], launchOptions: { firefoxUserPrefs, slowMo } },
 		},
 		{
 			name: "mobile",
@@ -54,7 +56,7 @@ export default defineConfig({
 				deviceScaleFactor: 2,
 				isMobile: true,
 				hasTouch: true,
-				launchOptions: { args: chromiumArgs },
+				launchOptions: { args: chromiumArgs, slowMo },
 			},
 		},
 	],

@@ -91,6 +91,7 @@ npx --prefix e2e playwright install --with-deps chromium firefox   # once per ma
 npm --prefix e2e test                   # all three projects
 npm --prefix e2e test -- --project=firefox tests/chat.spec.ts
 npm --prefix e2e run test:ui            # pick and watch tests; test:headed shows the browsers
+npm --prefix e2e run test:visual        # demo: one visible Chromium, slowed down, report opens at the end
 npm --prefix e2e run report             # HTML report of the last run, with traces of failures
 ```
 
