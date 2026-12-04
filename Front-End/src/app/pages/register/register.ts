@@ -12,6 +12,7 @@ import {
 import { RouterLink } from "@angular/router";
 import { GENDERS, type Gender, type GeoPoint, ORIENTATIONS, type SexualOrientation } from "../../../types/matcha";
 import { FieldErrors } from "../../components/forms/field-errors";
+import { OAuthButtons } from "../../components/oauth-buttons/oauth-buttons";
 import {
 	BIO_MAX,
 	birthDateProblem,
@@ -73,7 +74,7 @@ function fieldForCode(f: FieldTree<RegisterModel>, code: string | null): FieldTr
 
 @Component({
 	selector: "app-register",
-	imports: [FormField, FormRoot, FieldErrors, RouterLink, MapComponent, Icon],
+	imports: [FormField, FormRoot, FieldErrors, OAuthButtons, RouterLink, MapComponent, Icon],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	template: `
 		<section class="page-narrow wide card">
@@ -177,6 +178,7 @@ function fieldForCode(f: FieldTree<RegisterModel>, code: string | null): FieldTr
 					</button>
 					<p class="muted">Already registered? <a routerLink="/login">Log in</a></p>
 				</form>
+				<app-oauth-buttons />
 			}
 		</section>
 	`,

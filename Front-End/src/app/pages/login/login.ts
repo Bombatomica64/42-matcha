@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, signal } from "@angular/cor
 import { form, FormField, FormRoot, required } from "@angular/forms/signals";
 import { Router, RouterLink } from "@angular/router";
 import { FieldErrors } from "../../components/forms/field-errors";
+import { OAuthButtons } from "../../components/oauth-buttons/oauth-buttons";
 import { apiErrorMessage } from "../../services/api";
 import { AuthService } from "../../services/auth";
 
@@ -12,7 +13,7 @@ interface LoginModel {
 
 @Component({
 	selector: "app-login",
-	imports: [FormField, FormRoot, FieldErrors, RouterLink],
+	imports: [FormField, FormRoot, FieldErrors, OAuthButtons, RouterLink],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	template: `
 		<section class="page-narrow card">
@@ -39,6 +40,7 @@ interface LoginModel {
 					<span>New here? <a routerLink="/register">Create an account</a></span>
 				</p>
 			</form>
+			<app-oauth-buttons />
 		</section>
 	`,
 	styles: `

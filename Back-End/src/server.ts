@@ -11,6 +11,7 @@ import chatRoutes from "@routes/chat.routes";
 import dateProposalRoutes from "@routes/date-proposal.routes";
 import hashtagRoutes from "@routes/hashtag.routes";
 import notificationRoutes from "@routes/notification.routes";
+import oauthRoutes from "@routes/oauth.routes";
 import photoRoutes from "@routes/photo.routes";
 import userRoutes from "@routes/user.routes";
 import usersMapRoutes from "@routes/users-map.routes";
@@ -236,6 +237,7 @@ app.use(
 		},
 	}),
 );
+app.use("/auth", oauthRoutes()); // public OAuth/SSO routes (bonus), before the JWT gate
 app.use(jwtMiddleware);
 
 // API Routes

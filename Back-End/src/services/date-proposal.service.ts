@@ -6,8 +6,8 @@ import {
 	type DateStatus,
 } from "@repositories/date-proposal.repository";
 import { pool } from "../database";
-import { NotificationEmitter } from "../utils/notification-emitter";
 import type { NotificationType } from "../types/notification";
+import { NotificationEmitter } from "../utils/notification-emitter";
 
 const MAX_PENDING_PER_PAIR = 3;
 const LIST_LIMIT = 100;
@@ -62,7 +62,10 @@ function toDTO(row: DateProposalRow, callerId: string): DateProposalDTO {
 	};
 }
 
-const ACTION_RESULT: Record<DateAction, { to: DateStatus; notify: Extract<NotificationType, `DATE_${string}`> }> = {
+const ACTION_RESULT: Record<
+	DateAction,
+	{ to: DateStatus; notify: Extract<NotificationType, `DATE_${string}`> }
+> = {
 	accept: { to: "accepted", notify: "DATE_ACCEPTED" },
 	decline: { to: "declined", notify: "DATE_DECLINED" },
 	cancel: { to: "cancelled", notify: "DATE_CANCELLED" },
