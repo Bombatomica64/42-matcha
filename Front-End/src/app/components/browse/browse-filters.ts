@@ -97,7 +97,7 @@ import { type BrowseCriteria, DEFAULT_ORDER, EMPTY_CRITERIA, parseTags, rangePro
 						</div>
 					}
 				</div>
-				<div class="actions">
+				<div class="actions" [class.pinned]="expanded()">
 					<button type="submit" class="btn primary">{{ withLocation() ? "Search" : "Apply filters" }}</button>
 					<button type="button" class="btn ghost" (click)="reset()">Reset</button>
 				</div>
@@ -178,6 +178,15 @@ import { type BrowseCriteria, DEFAULT_ORDER, EMPTY_CRITERIA, parseTags, rangePro
 			display: flex;
 			gap: var(--space-2);
 			padding: 0 var(--space-4) var(--space-4);
+		}
+		/* In a sheet the filters scroll; the buttons stay at the bottom, always reachable. */
+		.actions.pinned {
+			position: sticky;
+			inset-block-end: 0;
+			z-index: 1;
+			padding-block-start: var(--space-3);
+			background: var(--color-surface);
+			border-block-start: 1px solid var(--color-border);
 		}
 	`,
 })
