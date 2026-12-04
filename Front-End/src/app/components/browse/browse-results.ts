@@ -16,7 +16,7 @@ import { UserCard } from "./user-card";
 		@if (pager().items().length) {
 			<ul class="grid">
 				@for (user of pager().items(); track user.id) {
-					<li><app-user-card [user]="user" /></li>
+					<li><app-user-card [user]="user" [eager]="$index < 4" /></li>
 				}
 			</ul>
 		} @else if (!pager().loading() && !pager().error()) {

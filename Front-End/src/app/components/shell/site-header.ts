@@ -3,6 +3,7 @@ import { RouterLink, RouterLinkActive } from "@angular/router";
 import { AuthService } from "../../services/auth";
 import { NotificationService } from "../../services/notification";
 import { TokenStore } from "../../services/token-store";
+import { Brand } from "../ui/brand";
 import { Icon, type IconName } from "../ui/icon";
 import { NotificationBell } from "./notification-bell";
 
@@ -15,6 +16,8 @@ interface NavItem {
 const NAV: readonly NavItem[] = [
 	{ path: "/discover", label: "Discover", icon: "compass" },
 	{ path: "/search", label: "Search", icon: "search" },
+	{ path: "/map", label: "Map", icon: "map" },
+	{ path: "/dates", label: "Dates", icon: "calendar" },
 	{ path: "/chat", label: "Chat", icon: "chat" },
 	{ path: "/profile", label: "Profile", icon: "user" },
 ];
@@ -25,13 +28,12 @@ const NAV: readonly NavItem[] = [
  */
 @Component({
 	selector: "app-site-header",
-	imports: [RouterLink, RouterLinkActive, Icon, NotificationBell],
+	imports: [RouterLink, RouterLinkActive, Brand, Icon, NotificationBell],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	template: `
 		<div class="bar">
 			<a class="brand" [routerLink]="tokens.isLoggedIn() ? '/discover' : '/login'" aria-label="Matcha home">
-				<img src="images/logoConNome_noBackground.png" alt="" width="40" height="40" />
-				<span>Matcha</span>
+				<app-brand />
 			</a>
 
 			@if (tokens.isLoggedIn()) {
@@ -94,7 +96,6 @@ const NAV: readonly NavItem[] = [
 			align-items: center;
 			gap: var(--space-2);
 			color: var(--color-text);
-			font-weight: 800;
 			font-size: var(--font-size-lg);
 			text-decoration: none;
 		}
@@ -111,7 +112,7 @@ const NAV: readonly NavItem[] = [
 				border-radius: var(--radius-full);
 				color: var(--color-text-muted);
 				text-decoration: none;
-				font-weight: 600;
+				font-weight: 700;
 
 				&:hover {
 					color: var(--color-text);
@@ -143,10 +144,13 @@ const NAV: readonly NavItem[] = [
 			margin-inline-start: 0;
 		}
 
-		@media (width < 48rem) {
-			.brand span {
+		@media (48rem <= width < 68rem) {
+			.main-nav .label {
 				display: none;
 			}
+		}
+
+		@media (width < 48rem) {
 			.main-nav {
 				position: fixed;
 				inset-inline: 0;
@@ -166,7 +170,7 @@ const NAV: readonly NavItem[] = [
 					font-size: 0.75rem;
 				}
 			}
-			.actions {
+			.main-nav + .actions {
 				margin-inline-start: auto;
 			}
 			.logout-label {

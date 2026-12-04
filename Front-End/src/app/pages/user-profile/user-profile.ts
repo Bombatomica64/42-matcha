@@ -50,7 +50,7 @@ type Action = "like" | "block" | "report" | "chat";
 						}
 						<div>
 							<h1>{{ u.first_name }} {{ u.last_name }}</h1>
-							<p class="muted">&#64;{{ u.name }} · {{ u.age }} years old</p>
+							<p class="muted">&#64;{{ u.name }}, {{ u.age }}</p>
 							<p class="presence" [class.online]="u.online_status">
 								@if (u.online_status) {
 									Online now
@@ -64,9 +64,9 @@ type Action = "like" | "block" | "report" | "chat";
 					</div>
 					<p class="chips">
 						@if (u.relation.connected) {
-							<span class="chip accent"><app-icon name="heart" [size]="14" [filled]="true" /> Connected</span>
+							<span class="chip love"><app-icon name="heart" [size]="14" [filled]="true" /> Connected</span>
 						} @else if (u.relation.likes_me) {
-							<span class="chip accent"><app-icon name="heart" [size]="14" /> Likes you</span>
+							<span class="chip love"><app-icon name="heart" [size]="14" /> Likes you</span>
 						}
 						@if (u.relation.liked_by_me && !u.relation.connected) {
 							<span class="chip">You like them</span>
@@ -86,7 +86,7 @@ type Action = "like" | "block" | "report" | "chat";
 						} @else {
 							<button
 								type="button"
-								class="btn primary"
+								class="btn love"
 								[disabled]="busy() !== null || u.relation.blocked_by_me"
 								(click)="toggleLike()"
 							>
@@ -142,7 +142,7 @@ type Action = "like" | "block" | "report" | "chat";
 							<dd>{{ genderLabel() }}</dd>
 						</div>
 						<div>
-							<dt>Looking for</dt>
+							<dt>Sexual preference</dt>
 							<dd>{{ orientationLabel() }}</dd>
 						</div>
 						<div>
@@ -160,8 +160,16 @@ type Action = "like" | "block" | "report" | "chat";
 							<dd>{{ u.fame_rating | number: "1.1-1" }} / 5</dd>
 						</div>
 						<div>
-							<dt>Popularity</dt>
-							<dd>{{ u.views }} views · {{ u.likes_received }} likes · {{ u.matches }} matches</dd>
+							<dt>Profile views</dt>
+							<dd>{{ u.views }}</dd>
+						</div>
+						<div>
+							<dt>Likes received</dt>
+							<dd>{{ u.likes_received }}</dd>
+						</div>
+						<div>
+							<dt>Matches</dt>
+							<dd>{{ u.matches }}</dd>
 						</div>
 					</dl>
 					@if (u.hashtags.length) {
@@ -274,7 +282,7 @@ type Action = "like" | "block" | "report" | "chat";
 			}
 			dd {
 				margin: 0;
-				font-weight: 600;
+				font-weight: 700;
 			}
 		}
 		h3 {

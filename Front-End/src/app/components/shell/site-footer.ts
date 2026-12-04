@@ -4,7 +4,7 @@ import { ChangeDetectionStrategy, Component } from "@angular/core";
 	selector: "app-site-footer",
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	template: `
-		<p>Matcha &middot; a 42 school project &middot; {{ year }}</p>
+		<p>Matcha, a 42 school project, {{ year }}</p>
 		<p class="muted">Map data &copy; OpenStreetMap contributors</p>
 	`,
 	styles: `

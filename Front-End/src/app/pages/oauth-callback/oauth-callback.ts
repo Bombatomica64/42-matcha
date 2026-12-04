@@ -34,8 +34,8 @@ import { AuthService } from "../../services/auth";
 			width: 2.25rem;
 			height: 2.25rem;
 			border-radius: 50%;
-			border: 3px solid color-mix(in srgb, var(--color-primary, #e0457b) 25%, transparent);
-			border-top-color: var(--color-primary, #e0457b);
+			border: 3px solid color-mix(in srgb, var(--color-accent) 25%, transparent);
+			border-top-color: var(--color-accent);
 			animation: spin 0.8s linear infinite;
 		}
 		@keyframes spin {

@@ -61,7 +61,7 @@ function serverField(f: FieldTree<ProfileModel>, message: string): FieldTree<str
 					}
 					<div>
 						<h1>{{ me.first_name }} {{ me.last_name }}</h1>
-						<p class="muted">&#64;{{ me.name }}@if (me.age) { · {{ me.age }} years old }</p>
+						<p class="muted">&#64;{{ me.name }}@if (me.age) {, {{ me.age }}}</p>
 						<p class="stats">
 							<span class="chip"><app-icon name="star" [size]="14" /> Fame {{ me.fame_rating | number: "1.1-1" }} / 5</span>
 							<span class="chip"><app-icon name="eye" [size]="14" /> {{ me.views }} views</span>

@@ -198,7 +198,7 @@
 }
 .pe__group legend {
 	padding: 0 0.3rem;
-	font-weight: 600;
+	font-weight: 700;
 	font-size: 0.9rem;
 }
 .pe__group--row {
@@ -263,7 +263,7 @@
 	padding: 0.5rem 1.1rem;
 	border-radius: 999px;
 	font: inherit;
-	font-weight: 600;
+	font-weight: 700;
 	cursor: pointer;
 	border: 1px solid transparent;
 }
