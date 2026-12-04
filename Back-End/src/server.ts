@@ -7,6 +7,7 @@ import { jwtMiddleware } from "@middleware/jwt.middleware";
 import { InvalidColumnError } from "@orm/base-repository";
 import authRoutes from "@routes/auth.routes";
 import chatRoutes from "@routes/chat.routes";
+import dateProposalRoutes from "@routes/date-proposal.routes";
 import hashtagRoutes from "@routes/hashtag.routes";
 import notificationRoutes from "@routes/notification.routes";
 import photoRoutes from "@routes/photo.routes";
@@ -244,6 +245,7 @@ app.use("/photos", photoRoutes());
 app.use("/hashtags", hashtagRoutes());
 app.use("/chat", chatRoutes());
 app.use("/notifications", notificationRoutes());
+app.use("/dates", dateProposalRoutes());
 
 // Unknown routes and every error end here as `{ error: CODE, message }`.
 app.use((_req: Request, res: Response) => {

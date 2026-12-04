@@ -1,4 +1,15 @@
-export const NOTIFICATION_TYPES = ["LIKE", "PROFILE_VIEW", "MATCH", "UNLIKE", "MESSAGE"] as const;
+export const NOTIFICATION_TYPES = [
+	"LIKE",
+	"PROFILE_VIEW",
+	"MATCH",
+	"UNLIKE",
+	"MESSAGE",
+	// Bonus: real-life dates
+	"DATE_PROPOSED",
+	"DATE_ACCEPTED",
+	"DATE_DECLINED",
+	"DATE_CANCELLED",
+] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 export type NotificationStatus = "pending" | "sent" | "failed";
 

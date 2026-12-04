@@ -34,4 +34,11 @@ export const NotificationEmitter = {
 	/** `actorId` sent `userId` a chat message. */
 	message: (userId: string, actorId: string, chatRoomId: string, messageId: string) =>
 		notify(userId, actorId, "MESSAGE", { chat_room_id: chatRoomId, message_id: messageId }),
+	/** Bonus: a date between `userId` and `actorId` was proposed, accepted, declined or cancelled. */
+	date: (
+		userId: string,
+		actorId: string,
+		type: Extract<NotificationType, `DATE_${string}`>,
+		date: { date_id: string; starts_at: string; place: string },
+	) => notify(userId, actorId, type, date),
 };
