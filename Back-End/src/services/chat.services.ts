@@ -1,148 +1,104 @@
-import type { PaginatedResponse } from "@generated/typescript/api";
-import type { components } from "@generated/typescript/api-nonextended";
+/**
+ * Chat rules shared by REST (chat.controller) and Socket.IO (chat.sockets): a member may read or
+ * write a room only while the two users are connected (a match and no block in either direction).
+ */
+import type { components, PaginatedResponse } from "@generated/typescript/api";
 import type { ChatMessageRepository } from "@repositories/chatMessage.repository";
-import type { ChatRoomRepository } from "@repositories/chatRoom.repository";
-import { logger } from "../server";
+import type {
+	ChatRoom,
+	ChatRoomAccess,
+	ChatRoomRepository,
+} from "@repositories/chatRoom.repository";
+import { forbidden, HttpError, notFound } from "@utils/http";
 
-type ChatRoom = components["schemas"]["ChatRoom"];
 type ChatMessage = components["schemas"]["ChatMessage"];
 type PaginationRequest = components["schemas"]["PaginationQuery"];
 
+export const NOT_CONNECTED = "NOT_CONNECTED";
+
 export class ChatService {
-	private chatRoomRepository: ChatRoomRepository;
-	private chatMessageRepository: ChatMessageRepository;
-
 	constructor(
-		chatRoomRepository: ChatRoomRepository,
-		chatMessageRepository: ChatMessageRepository,
-	) {
-		this.chatRoomRepository = chatRoomRepository;
-		this.chatMessageRepository = chatMessageRepository;
-	}
+		private chatRoomRepository: ChatRoomRepository,
+		private chatMessageRepository: ChatMessageRepository,
+	) {}
 
 	/**
-	 * Get all chat rooms for a user
+	 * The room for a member who may use it. 404 when the room does not exist, 403 FORBIDDEN when
+	 * the caller is not a member, 403 NOT_CONNECTED when the pair is no longer connected.
 	 */
-	public async getUserChatRooms(userId: string): Promise<ChatRoom[]> {
-		return this.chatRoomRepository.findByUserId(userId);
-	}
-
-	/**
-	 * Get a specific chat room by ID (with access control)
-	 */
-	public async getChatRoomById(chatRoomId: string, userId: string): Promise<ChatRoom | null> {
-		const chatRoom = await this.chatRoomRepository.findById(chatRoomId);
-		if (!chatRoom) return null;
-		const cr = chatRoom as unknown as {
-			user1_id?: string;
-			user2_id?: string;
-			small_user1?: { id: string };
-			small_user2?: { id: string };
-		};
-		const legacyOk =
-			!!cr.user1_id && !!cr.user2_id && (cr.user1_id === userId || cr.user2_id === userId);
-		const smallOk =
-			!!cr.small_user1 &&
-			!!cr.small_user2 &&
-			(cr.small_user1.id === userId || cr.small_user2.id === userId);
-		if (!legacyOk && !smallOk) throw new Error("Access denied");
-		return chatRoom;
-	}
-
-	/**
-	 * Create a new chat room between two users
-	 */
-	public async createChatRoom(user1Id: string, user2Id: string): Promise<ChatRoom> {
-		// Check if chat room already exists
-		const existingChatRoom = await this.chatRoomRepository.findByUserIds(user1Id, user2Id);
-
-		if (existingChatRoom) {
-			return existingChatRoom;
+	public async requireUsableRoom(roomId: string, userId: string): Promise<ChatRoomAccess> {
+		const access = await this.chatRoomRepository.access(roomId, userId);
+		if (!access) {
+			if (await this.chatRoomRepository.exists(roomId)) {
+				throw forbidden("You are not a member of this chat");
+			}
+			throw notFound("Chat room not found");
 		}
-
-		return this.chatRoomRepository.createChatRoom(user1Id, user2Id);
+		if (!access.connected) {
+			throw forbidden("You can only chat with users you are connected with", NOT_CONNECTED);
+		}
+		return access;
 	}
 
-	/**
-	 * Get messages for a chat room with access control and pagination
-	 */
+	/** The rooms the user can chat in right now. */
+	public async getUserChatRooms(userId: string): Promise<ChatRoom[]> {
+		return this.chatRoomRepository.findConnectedByUserId(userId);
+	}
+
+	public async getChatRoomById(roomId: string, userId: string): Promise<ChatRoom> {
+		await this.requireUsableRoom(roomId, userId);
+		const room = await this.chatRoomRepository.findById(roomId);
+		if (!room) throw notFound("Chat room not found");
+		return room;
+	}
+
+	/** The room of a connected pair (it is created with the match). */
+	public async getRoomWithUser(userId: string, peerId: string): Promise<ChatRoom> {
+		const room = await this.chatRoomRepository.findByUserIds(userId, peerId);
+		if (!room || !room.connected) {
+			throw forbidden("You can only chat with users you are connected with", NOT_CONNECTED);
+		}
+		return room;
+	}
+
 	public async getChatMessages(
 		roomId: string,
 		userId: string,
 		pagination: PaginationRequest,
 		baseUrl: string,
 	): Promise<PaginatedResponse<ChatMessage>> {
-		// First verify user has access to this chat room
-		const chatRoom = await this.getChatRoomById(roomId, userId);
-
-		if (!chatRoom) {
-			throw new Error("Chat room not found");
-		}
-
+		await this.requireUsableRoom(roomId, userId);
 		return this.chatMessageRepository.getByChatId(roomId, pagination, baseUrl);
 	}
 
-	/**
-	 * Send a message in a chat room
-	 */
+	/** Store a message from a member of a usable room. Returns it with the recipient's id. */
 	public async sendMessage(
 		roomId: string,
-		userId: string,
-		messageData: Partial<ChatMessage>,
-	): Promise<ChatMessage> {
-		// Verify user has access to this chat room
-		const chatRoom = await this.getChatRoomById(roomId, userId);
-
-		if (!chatRoom) {
-			throw new Error("Chat room not found");
-		}
-
-		// Create the message
-		const messageToCreate = {
-			...messageData,
+		senderId: string,
+		message: Partial<ChatMessage>,
+	): Promise<{ message: ChatMessage; recipientId: string }> {
+		const access = await this.requireUsableRoom(roomId, senderId);
+		const created = await this.chatMessageRepository.create({
+			...message,
 			chat_room_id: roomId,
-			sender_id: userId,
-		};
-
-		return this.chatMessageRepository.create(messageToCreate);
+			sender_id: senderId,
+		});
+		return { message: created, recipientId: access.peerId };
 	}
 
-	/**
-	 * Delete a chat room (with access control)
-	 */
-	public async deleteChatRoom(chatRoomId: string, userId: string): Promise<boolean> {
-		// Verify user has access to this chat room
-		const chatRoom = await this.getChatRoomById(chatRoomId, userId);
-
-		if (!chatRoom) {
-			return false;
-		}
-
-		return this.chatRoomRepository.deleteChatRoom(chatRoomId);
-	}
-
-	/**
-	 * Mark messages as read
-	 */
-	public async markMessagesAsRead(
-		chatRoomId: string,
-		userId: string,
-		messageIds: string[],
-	): Promise<boolean> {
-		try {
-			// Verify user has access to this chat room
-			const chatRoom = await this.getChatRoomById(chatRoomId, userId);
-
-			if (!chatRoom) {
-				throw new Error("Chat room not found");
+	/** Members may delete their room whether or not they are still connected. */
+	public async deleteChatRoom(roomId: string, userId: string): Promise<void> {
+		const access = await this.chatRoomRepository.access(roomId, userId);
+		if (!access) {
+			if (await this.chatRoomRepository.exists(roomId)) {
+				throw forbidden("You are not a member of this chat");
 			}
-
-			const result = await this.chatMessageRepository.markMessagesAsRead(messageIds);
-
-			return result;
-		} catch (error) {
-			logger.error(`Error marking messages as read: ${error}`);
-			return false;
+			throw notFound("Chat room not found");
 		}
+		await this.chatRoomRepository.deleteChatRoom(roomId);
 	}
+}
+
+export function isNotConnectedError(error: unknown): boolean {
+	return error instanceof HttpError && error.code === NOT_CONNECTED;
 }

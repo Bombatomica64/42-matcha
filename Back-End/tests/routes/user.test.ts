@@ -73,7 +73,6 @@ describe("User Routes", () => {
 	describe("PUT /users/profile", () => {
 		it("should replace entire user profile with complete data", async () => {
 			const completeProfileData = {
-				username: "updateduser",
 				email: "updated@example.com",
 				birth_date: "1990-01-01",
 				bio: "This is my updated bio",

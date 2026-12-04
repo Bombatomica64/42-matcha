@@ -5,6 +5,11 @@ import type { Pool } from "pg";
 type Hashtag = components["schemas"]["Hashtag"];
 type PaginationRequest = components["schemas"]["PaginationQuery"];
 
+export interface TagRef {
+	id: number;
+	name: string;
+}
+
 export class HashtagRepository extends BaseRepository<Hashtag> {
 	constructor(pool: Pool) {
 		super(pool, {
@@ -19,58 +24,74 @@ export class HashtagRepository extends BaseRepository<Hashtag> {
 		});
 	}
 
-	/**
-	 * Find hashtags by user ID.
-	 */
-	async hashtagFindByUserId(userId: string): Promise<Hashtag[]> {
-		const result = await this.pool.query<Hashtag>(
-			`SELECT h.* FROM hashtags h
+	async findByUserId(userId: string): Promise<TagRef[]> {
+		const result = await this.pool.query<TagRef>(
+			`SELECT h.id, h.name FROM hashtags h
 			 JOIN user_hashtags uh ON uh.hashtag_id = h.id
-			 WHERE uh.user_id = $1
-			 ORDER BY h.name`,
+			 WHERE uh.user_id = $1 ORDER BY h.name`,
 			[userId],
 		);
 		return result.rows;
 	}
 
 	/**
-	 * Search hashtags by keyword.
+	 * Autocomplete: tags starting with `prefix`, most used first. An empty prefix returns the most
+	 * used tags.
 	 */
-	async hashtagSearchByKeyword(
-		keyword: string,
+	async searchByPrefix(prefix: string, limit: number): Promise<TagRef[]> {
+		const escaped = prefix.replace(/[\\%_]/g, (c) => `\\${c}`);
+		const result = await this.pool.query<TagRef>(
+			`SELECT h.id, h.name FROM hashtags h
+			 LEFT JOIN user_hashtags uh ON uh.hashtag_id = h.id
+			 WHERE h.name LIKE $1 || '%'
+			 GROUP BY h.id, h.name
+			 ORDER BY COUNT(uh.user_id) DESC, h.name
+			 LIMIT $2`,
+			[escaped, limit],
+		);
+		return result.rows;
+	}
+
+	async listPaginated(
 		pagination: PaginationRequest,
 		baseUrl: string,
 	): Promise<PaginatedResponse<Hashtag>> {
-		return this.searchPaginated({ name: keyword }, pagination, baseUrl, {
-			textFields: ["name"],
-		});
+		return this.findAllPaginated(pagination, baseUrl);
 	}
 
-	/**
-	 * Add a hashtag to a user's profile.
-	 */
-	async hashtagAddToUser(userId: string, hashtagId: number): Promise<Hashtag> {
-		// First, check if the hashtag exists
-		const hashtag = await this.findById(hashtagId.toString());
-		if (!hashtag) {
-			throw new Error("Hashtag not found");
-		}
+	/** Create the tag if it is new, and attach it to the user. Never duplicates a name. */
+	async createAndAttach(userId: string, name: string): Promise<TagRef> {
+		const result = await this.pool.query<TagRef>(
+			`WITH tag AS (
+				INSERT INTO hashtags (name) VALUES ($2)
+				ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
+				RETURNING id, name
+			), link AS (
+				INSERT INTO user_hashtags (user_id, hashtag_id)
+				SELECT $1, id FROM tag
+				ON CONFLICT (user_id, hashtag_id) DO NOTHING
+			)
+			SELECT id, name FROM tag`,
+			[userId, name],
+		);
+		return result.rows[0];
+	}
 
-		// Create the relationship
-		await this.pool.query(
-			`INSERT INTO user_hashtags (user_id, hashtag_id) VALUES ($1, $2)
-			 ON CONFLICT (user_id, hashtag_id) DO NOTHING`,
+	/** Attach an existing tag; null when no tag has this id. */
+	async attach(userId: string, hashtagId: number): Promise<TagRef | null> {
+		const result = await this.pool.query<TagRef>(
+			`WITH tag AS (SELECT id, name FROM hashtags WHERE id = $2), link AS (
+				INSERT INTO user_hashtags (user_id, hashtag_id)
+				SELECT $1, id FROM tag
+				ON CONFLICT (user_id, hashtag_id) DO NOTHING
+			)
+			SELECT id, name FROM tag`,
 			[userId, hashtagId],
 		);
-
-		// Return the hashtag data
-		return hashtag;
+		return result.rows[0] ?? null;
 	}
 
-	/**
-	 * Remove a hashtag from a user's profile.
-	 */
-	async hashtagRemoveFromUser(userId: string, hashtagId: number): Promise<boolean> {
+	async detach(userId: string, hashtagId: number): Promise<boolean> {
 		const result = await this.pool.query(
 			"DELETE FROM user_hashtags WHERE user_id = $1 AND hashtag_id = $2",
 			[userId, hashtagId],

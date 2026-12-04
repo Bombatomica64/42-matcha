@@ -105,7 +105,7 @@ export class AuthController {
 			throw badRequest("Email/username and password are required");
 		}
 
-		const result = await this.authService.loginUser(login, password);
+		const result = await this.authService.loginUser(login, password, req.ip);
 		if (!result) {
 			sendError(res, 401, "INVALID_CREDENTIALS", "Invalid credentials");
 			return;

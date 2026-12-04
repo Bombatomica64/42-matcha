@@ -10,6 +10,18 @@ import { clearDatabase, closeTestPool, testQuery } from "../helpers/database.hel
 type ChatRoom = components["schemas"]["ChatRoom"];
 type ChatMessagesPaginatedResponse = components["schemas"]["ChatMessagesPaginatedResponse"];
 
+/** Two mutual likes and the match row, as POST /users/:id/like would leave them. */
+async function connect(a: string, b: string): Promise<void> {
+	await testQuery(
+		"INSERT INTO user_likes (liker_id, liked_id) VALUES ($1, $2), ($2, $1) ON CONFLICT DO NOTHING",
+		[a, b],
+	);
+	await testQuery(
+		"INSERT INTO matches (user1_id, user2_id) VALUES (LEAST($1::uuid, $2::uuid), GREATEST($1::uuid, $2::uuid)) ON CONFLICT DO NOTHING",
+		[a, b],
+	);
+}
+
 describe("Chat Routes", () => {
 	let app: Express;
 	let authUser1: { userId: string; token: string };
@@ -63,6 +75,8 @@ describe("Chat Routes", () => {
 			],
 		);
 		chatRoomId = chatRoomResult.rows[0].id;
+		// Chat is only usable between connected users: a match (from two likes).
+		await connect(authUser1.userId, authUser2.userId);
 
 		// Create some test messages
 		await testQuery(
@@ -208,7 +222,7 @@ describe("Chat Routes", () => {
 			// Create a chat room between user2 and user3 (excluding user1)
 			const anotherChatResult = await testQuery(
 				"INSERT INTO chat_rooms (user1_id, user2_id) VALUES ($1, $2) RETURNING id",
-				[authUser2.userId, authUser3.userId],
+				[authUser2.userId, authUser3.userId].sort(),
 			);
 
 			// User1 should not be able to access this chat room
@@ -237,6 +251,63 @@ describe("Chat Routes", () => {
 				.delete(`/chat/${fakeId}`)
 				.set("Authorization", `Bearer ${authUser1.token}`)
 				.expect(404);
+		});
+	});
+	describe("chat requires a connection", () => {
+		it("refuses messages and history once the pair is no longer connected", async () => {
+			await testQuery("DELETE FROM matches");
+
+			const history = await request(app)
+				.get(`/chat/${chatRoomId}/messages`)
+				.set("Authorization", `Bearer ${authUser1.token}`)
+				.expect(403);
+			expect(history.body.error).toBe("NOT_CONNECTED");
+
+			const send = await request(app)
+				.post(`/chat/${chatRoomId}/messages`)
+				.set("Authorization", `Bearer ${authUser1.token}`)
+				.send({ content: "hello?" })
+				.expect(403);
+			expect(send.body.error).toBe("NOT_CONNECTED");
+
+			const rooms = await request(app)
+				.get("/chat/user")
+				.set("Authorization", `Bearer ${authUser1.token}`)
+				.expect(200);
+			expect(rooms.body).toHaveLength(0);
+		});
+
+		it("refuses chat when either user blocked the other, even with a match", async () => {
+			await testQuery("INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)", [
+				authUser2.userId,
+				authUser1.userId,
+			]);
+			await request(app)
+				.get(`/chat/${chatRoomId}`)
+				.set("Authorization", `Bearer ${authUser1.token}`)
+				.expect(403);
+		});
+
+		it("sends a message between connected users", async () => {
+			const response = await request(app)
+				.post(`/chat/${chatRoomId}/messages`)
+				.set("Authorization", `Bearer ${authUser1.token}`)
+				.send({ content: "  hi there  " })
+				.expect(201);
+			expect(response.body).toMatchObject({
+				chat_room_id: chatRoomId,
+				sender_id: authUser1.userId,
+				content: "hi there",
+				message_type: "text",
+			});
+		});
+
+		it("rejects an empty message", async () => {
+			await request(app)
+				.post(`/chat/${chatRoomId}/messages`)
+				.set("Authorization", `Bearer ${authUser1.token}`)
+				.send({ content: "   " })
+				.expect(400);
 		});
 	});
 });

@@ -20,7 +20,20 @@ docker compose up -d --build
 - Frontend: http://localhost:4200
 - API: http://localhost:3000. Swagger is at `/api-docs`.
 
-On first start the API seeds 500 profiles into the empty database. Every seeded account uses the password `Password123!`.
+On first start the API seeds 500 profiles into the empty database: users spread around the fallback city (42 Firenze unless `FALLBACK_LOCATION_LAT/LNG` say otherwise) with tags, a generated avatar, likes, matches with chat rooms, and profile views. Every seeded account uses the password `Password123!`.
+
+## How matching works
+
+- **Who is suggested** (`GET /users/discover`): users compatible in both directions (my orientation accepts their gender and theirs accepts mine; no orientation counts as bisexual), never blocked in either direction, not already liked, never myself. The rules are SQL functions in `Db/procedures.sql`.
+- **Default order**: users within 50 km first, then by distance, then shared tags, then fame. `sort` (`score`, `age`, `distance`, `fame`, `tags`), `order` and the filters `ageMin`, `ageMax`, `maxDistance`, `minFame`, `maxFame`, `minCommonTags` and `tags` change it. `GET /users/search` takes the same parameters plus `lat`, `lng` and `radius`, and also shows users already liked.
+- **Location**: the user's own position, or, until they set one, an approximate position from the login IP (a free geo-IP lookup with a short timeout; private and loopback addresses use the fallback city). It never blocks the login.
+- **Connected** means two mutual likes and no block. A like needs a profile picture. Connected users get a chat room; an unlike or a block disconnects them and the chat stops working.
+- **Fame rating** (0 to 5, one decimal) is computed by the database whenever likes received, views or matches change:
+
+  `fame = 5 × (0.5 × min(1, likes_received / max(views, 1)) + 0.3 × min(matches, 20) / 20 + 0.2 × min(likes_received, 50) / 50)`
+
+  Half of it is how often a visit turns into a like, the rest rewards matches and likes up to a cap. `views` counts distinct visitors. See `compute_fame()` in `Db/init.sql`.
+- **Notifications** (`LIKE`, `PROFILE_VIEW`, `MATCH`, `UNLIKE`, `MESSAGE`) are stored and pushed over Socket.IO in real time. Nothing is created or listed for a pair where either user blocked the other.
 
 Verification and password-reset emails need working SMTP settings in `Back-End/.env`. For local testing, any SMTP catcher works, for example Mailpit on port 1025.
 

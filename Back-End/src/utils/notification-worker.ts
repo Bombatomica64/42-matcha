@@ -5,57 +5,27 @@ import { emitNotificationToUser } from "../sockets/notifications.socket";
 import type { NotificationDTO, NotificationType } from "../types/notification";
 
 /**
- * Worker-side implementation for creating and emitting notifications.
- * Split from the public emitter to avoid circular deps when used by BullMQ worker.
+ * Worker side of a notification: store it (skipped when the pair is blocked) and push it to the
+ * recipient's sockets. Kept apart from the emitter so the BullMQ worker has no circular import.
  */
 export async function createAndEmitNotification(
 	userId: string,
 	actorId: string | null,
 	type: NotificationType,
-	metadata?: Record<string, unknown>,
-): Promise<NotificationDTO> {
-	if (!userId || typeof userId !== "string") {
-		throw new Error("Invalid userId provided");
+	metadata: Record<string, unknown> | null,
+): Promise<NotificationDTO | null> {
+	const repository = new NotificationRepository(pool);
+	const dto = await repository.create({ user_id: userId, actor_id: actorId, type, metadata });
+	if (!dto) {
+		logger.debug({ userId, actorId, type }, "[NotificationWorker] Skipped (blocked pair or self)");
+		return null;
 	}
-	if (actorId && typeof actorId !== "string") {
-		throw new Error("Invalid actorId provided");
-	}
-	if (!type || !["LIKE", "PROFILE_VIEW", "MATCH", "UNLIKE"].includes(type)) {
-		throw new Error(`Invalid notification type: ${type}`);
-	}
-
-	const notificationRepository = new NotificationRepository(pool);
-	logger.info({ userId, type, actorId, metadata }, `[NotificationWorker] Creating notification`);
-
-	const created = await notificationRepository.create({
-		user_id: userId,
-		actor_id: actorId,
-		type,
-		metadata: metadata || null,
-	});
-
-	const dto: NotificationDTO = {
-		id: created.id,
-		user_id: created.user_id,
-		actor_id: created.actor_id,
-		type: created.type as NotificationType,
-		read_at: created.read_at,
-		delivered_at: created.delivered_at,
-		status: created.status as "pending" | "sent" | "failed",
-		metadata: created.metadata,
-		created_at: created.created_at,
-	};
 
 	try {
 		emitNotificationToUser(userId, dto);
 	} catch (err) {
-		logger.error({ err }, `[NotificationWorker] Socket emit failed`);
-		try {
-			await notificationRepository.markFailed(dto.id);
-		} catch (dbErr) {
-			logger.error({ err: dbErr }, `[NotificationWorker] Failed to mark notification as failed in DB`);
-		}
+		logger.error({ err }, "[NotificationWorker] Socket emit failed");
+		await repository.markFailed(dto.id);
 	}
-
 	return dto;
 }

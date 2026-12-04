@@ -21,6 +21,8 @@ function completeExternalLogin(req: Request, res: Response): void {
 		res.redirect("/login?error=oauth_failed");
 		return;
 	}
+	// Approximate location for accounts that have none yet (background, never blocks the login).
+	void new AuthService().locateFromIp(user.id, req.ip);
 	const tokens = generateTokenPair({ id: user.id, username: user.username });
 	res.cookie(REFRESH_COOKIE, tokens.refreshToken, refreshCookieOptions);
 	res.cookie(ACCESS_COOKIE, tokens.accessToken, accessCookieOptions);

@@ -3,6 +3,7 @@ import { pool } from "../database";
 import { NotificationRepository } from "../repositories/notification.repository";
 import { logger } from "../server";
 import type { NotificationDTO } from "../types/notification";
+import { isUuid } from "../utils/http";
 import { getIO } from "./init.socket";
 
 /**
@@ -12,12 +13,18 @@ export function emitNotificationToUser(userId: string, notification: Notificatio
 	try {
 		const userRoom = `user_${userId}`;
 
-		logger.info({ notificationId: notification.id, type: notification.type, userId, room: userRoom }, `[NotificationSocket] Sending notification`);
+		logger.info(
+			{ notificationId: notification.id, type: notification.type, userId, room: userRoom },
+			`[NotificationSocket] Sending notification`,
+		);
 
 		// Emit to the user's personal room
 		getIO().to(userRoom).emit("notification", notification);
 
-		logger.debug({ userId, notificationId: notification.id, type: notification.type }, `[NotificationSocket] Notification emitted successfully`);
+		logger.debug(
+			{ userId, notificationId: notification.id, type: notification.type },
+			`[NotificationSocket] Notification emitted successfully`,
+		);
 	} catch (error) {
 		logger.error({ err: error, userId }, `[NotificationSocket] Error emitting notification`);
 	}
@@ -49,44 +56,44 @@ export function emitAllNotificationsRead(userId: string): void {
 
 		getIO().to(userRoom).emit("notifications:allRead");
 	} catch (error) {
-		logger.error({ err: error, userId }, `[NotificationSocket] Error emitting all-read confirmation`);
+		logger.error(
+			{ err: error, userId },
+			`[NotificationSocket] Error emitting all-read confirmation`,
+		);
 	}
 }
 
-/**
- * Handle notification-related socket events for a connected user
- */
-export function setupNotificationHandlers(socket: Socket): void {
-	logger.info({ userId: socket.userId }, `[NotificationSocket] Setting up notification handlers`);
+/** The notification id in a `{ notificationId }` payload, when it is a UUID. */
+function notificationIdFrom(payload: unknown): string | null {
+	if (typeof payload !== "object" || payload === null) return null;
+	const id = new Map(Object.entries(payload)).get("notificationId");
+	return isUuid(id) ? id : null;
+}
 
+/** Socket events about the user's own notifications. */
+export function setupNotificationHandlers(socket: Socket): void {
 	const notificationRepository = new NotificationRepository(pool);
 
-	// Handle notification acknowledgments (for delivery confirmation)
-	socket.on("notification:ack", async (data: { notificationId: string }) => {
+	// The client confirms delivery: the notification is marked as sent.
+	socket.on("notification:ack", async (payload: unknown) => {
+		const id = notificationIdFrom(payload);
+		if (!id) return;
 		try {
-			logger.info({ userId: socket.userId, notificationId: data.notificationId }, `[NotificationSocket] Notification acknowledged`);
-
-			// Mark notification as delivered in the database
-			await notificationRepository.markDelivered(data.notificationId);
-
-			logger.debug({ notificationId: data.notificationId, userId: socket.userId }, `[NotificationSocket] Notification marked as delivered`);
+			await notificationRepository.markDelivered(socket.userId, id);
 		} catch (error) {
-			logger.error({ err: error }, `[NotificationSocket] Error marking notification as delivered`);
+			logger.error({ err: error }, "[NotificationSocket] Failed to mark notification delivered");
 		}
 	});
 
-	// Handle read receipts (optional - if you want real-time read status)
-	socket.on("notification:markRead", async (data: { notificationId: string }) => {
+	socket.on("notification:markRead", async (payload: unknown) => {
+		const id = notificationIdFrom(payload);
+		if (!id) return;
 		try {
-			logger.info({ userId: socket.userId, notificationId: data.notificationId }, `[NotificationSocket] Marking notification as read`);
-
-			// You could call your notification service here to mark as read
-			// and then emit the confirmation back
-			emitNotificationRead(socket.userId, data.notificationId);
+			if (await notificationRepository.markRead(socket.userId, id)) {
+				emitNotificationRead(socket.userId, id);
+			}
 		} catch (error) {
-			logger.error({ err: error }, `[NotificationSocket] Error handling read receipt`);
+			logger.error({ err: error }, "[NotificationSocket] Failed to mark notification read");
 		}
 	});
-
-	logger.debug({ userId: socket.userId }, `[NotificationSocket] Notification handlers set up`);
 }

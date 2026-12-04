@@ -5,18 +5,20 @@
 
 import type { components, PaginatedResponse } from "@generated/typescript/api";
 import type { Request } from "express";
+import { optionalEnum, optionalString, parsePageQuery } from "./http";
 
 type PaginationQuery = components["schemas"]["PaginationQuery"];
 
 /**
  * Extract pagination parameters from Express request query
  */
-export function extractPaginationQuery(req: Request): PaginationQuery {
+export function extractPaginationQuery(req: Request, defaultLimit = 10): PaginationQuery {
+	const { page, limit } = parsePageQuery(req.query, defaultLimit);
 	return {
-		page: req.query.page ? parseInt(req.query.page as string, 10) : 1,
-		limit: req.query.limit ? parseInt(req.query.limit as string, 10) : 10,
-		sort: req.query.sort as string,
-		order: (req.query.order as "asc" | "desc") || "desc",
+		page,
+		limit,
+		sort: optionalString("sort", req.query.sort, { maxLength: 64 }),
+		order: optionalEnum("order", req.query.order, ["asc", "desc"]) ?? "desc",
 	};
 }
 

@@ -2,12 +2,14 @@ openapi: 3.1.1
 info:
   title: User schema
   version: 1.0.0
-  description: API schema for user management
+  description: |
+    Profiles, browsing and the social graph. Errors are `{ error: CODE, message }`
+    (see common.yaml); validation failures are 400.
 
 paths:
   profile:
     get:
-      summary: Get user profile
+      summary: The caller's own profile (Self)
       tags:
         - User
       operationId: getUserProfile
@@ -15,25 +17,16 @@ paths:
         - bearerAuth: []
       responses:
         '200':
-          description: User profile retrieved successfully
+          description: The caller's profile
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/User'
-        '404':
-          description: User not found
-          content:
-            application/json:
-              schema:
-                $ref: './common.yaml#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/SelfResponse'
         '401':
-          description: Unauthorized
-          content:
-            application/json:
-              schema:
-                $ref: './common.yaml#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/Unauthorized'
     put:
-      summary: Update user profile
+      summary: Replace the editable profile fields
+      description: Every field of UserProfilePatchRequest is required except `location`.
       tags:
         - User
       operationId: updateUserProfile
@@ -44,28 +37,24 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/User'
+              $ref: '#/components/schemas/UserProfilePatchRequest'
       responses:
         '200':
-          description: User profile updated successfully
+          description: Updated profile
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/User'
-        '404':
-          description: User not found
-          content:
-            application/json:
-              schema:
-                $ref: './common.yaml#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/SelfResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
-          description: Unauthorized
-          content:
-            application/json:
-              schema:
-                $ref: './common.yaml#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/Unauthorized'
     patch:
-      summary: Partially update user profile
+      summary: Update some profile fields
+      description: |
+        Any subset of the editable fields. A location sets `location_manual = true`.
+        `fame_rating`, counters and any other field are rejected with 400 VALIDATION_ERROR.
+        A new email already used by someone else is 400 EMAIL_TAKEN.
       tags:
         - User
       operationId: patchUserProfile
@@ -79,59 +68,43 @@ paths:
               $ref: '#/components/schemas/UserProfilePatchRequest'
       responses:
         '200':
-          description: User profile partially updated successfully
+          description: Updated profile
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/User'
-        '404':
-          description: User not found
-          content:
-            application/json:
-              schema:
-                $ref: './common.yaml#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/SelfResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
-          description: Unauthorized
-          content:
-            application/json:
-              schema:
-                $ref: './common.yaml#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/Unauthorized'
   userById:
     get:
-      summary: Get user by ID
+      summary: Another user's profile, with the caller's relation to them
+      description: |
+        Records a profile view and notifies PROFILE_VIEW, unless either user blocked the other.
+        404 when the user does not exist or blocked the caller.
       tags:
         - User
       operationId: getUserById
       security:
         - bearerAuth: []
       parameters:
-        - name: id
-          in: path
-          required: true
-          description: The ID of the user to retrieve
-          schema:
-            type: string
-            format: uuid
-            description: The unique identifier of the user
+        - $ref: '#/components/parameters/UserId'
       responses:
         '200':
-          description: User retrieved successfully
+          description: The profile
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/User'
-        '404':
-          description: User not found
-          content:
-            application/json:
-              schema:
-                $ref: './common.yaml#/components/schemas/ErrorResponse'
+                type: object
+                required: [user]
+                properties:
+                  user:
+                    $ref: '#/components/schemas/UserWithRelation'
         '401':
-          description: Unauthorized
-          content:
-            application/json:
-              schema:
-                $ref: './common.yaml#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
   userPhotos:
     get:
       summary: Get user photos
@@ -321,731 +294,250 @@ paths:
     post:
       summary: Like a user
       description: |
-        Like a user profile. This action is mutual and will notify the other user.
+        Idempotent. Notifies LIKE, or MATCH to both users when the like makes them connected
+        (which also creates or keeps their chat room).
       tags:
         - User
-        - Match
+        - Interactions
       operationId: likeUser
       security:
         - bearerAuth: []
       parameters:
-        - name: id
-          in: path
-          required: true
-          description: The ID of the user to like
-          schema:
-            type: string
-            format: uuid
-            description: The unique identifier of the user
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                like:
-                  type: boolean
-                  description: Whether to like or dislike the user
-              required:
-                - like
-      responses:
-        '201':
-          description: User liked successfully
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SuccessfulLikeResponse'
-              example:
-                message: "User liked successfully"
-        '404':
-          description: User not found
-          content:
-            application/json:
-              schema:
-                $ref: './common.yaml#/components/schemas/ErrorResponse'
-                example:
-                  error: "Not Found"
-                  message: "User not found"
-                  code: "USER_NOT_FOUND"
-        '401':
-          description: Unauthorized
-          content:
-            application/json:
-              schema:
-                $ref: './common.yaml#/components/schemas/ErrorResponse'
-              example:
-                error: "Unauthorized"
-                message: "You must be logged in to like a user"
-                code: "UNAUTHORIZED"
-    get:
-      summary: Get likes for a specific user
-      description: |
-        Retrieve likes for a specific user profile.
-
-        **Privacy Rules:**
-        - Only returns likes if the requested user ID matches the authenticated user
-        - Cannot view other users' likes for privacy reasons
-        - Use `/users/likes` endpoint instead for current user's likes
-      tags:
-        - User
-        - Match
-      operationId: getUserLikes
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          description: The ID of the user to retrieve likes for (must be current user)
-          schema:
-            type: string
-            format: uuid
-            description: The unique identifier of the user
+        - $ref: '#/components/parameters/UserId'
       responses:
         '200':
-          description: List of liked users retrieved successfully
+          description: Liked
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/User'
+                $ref: '#/components/schemas/LikeResponse'
+              example: { liked: true, connected: false }
+        '400':
+          description: Liking yourself
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
         '403':
-          description: Forbidden - can only view your own likes
+          description: NO_PROFILE_PICTURE (the caller has no main photo) or BLOCKED
           content:
             application/json:
               schema:
                 $ref: './common.yaml#/components/schemas/ErrorResponse'
-              example:
-                error: "Forbidden"
-                message: "You can only view your own likes. Use /users/likes instead."
-                code: "PRIVACY_VIOLATION"
         '404':
-          description: User not found
-          content:
-            application/json:
-              schema:
-                $ref: './common.yaml#/components/schemas/ErrorResponse'
-              example:
-                error: "Not Found"
-                message: "User not found"
-                code: "USER_NOT_FOUND"
-        '401':
-          description: Unauthorized
-          content:
-            application/json:
-              schema:
-                $ref: './common.yaml#/components/schemas/ErrorResponse'
-              example:
-                error: "Unauthorized"
-                message: "You must be logged in to like a user"
-                code: "UNAUTHORIZED"
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
     delete:
-      summary: Remove like/Dislike
-      description: Remove a like/dislike from a user profile.
-      tags:
-        - User
-        - Match
-      operationId: removeUserLike
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          description: The ID of the user to remove like/dislike for
-          schema:
-            type: string
-            format: uuid
-            description: The unique identifier of the user
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                like:
-                  type: boolean
-                  description: Whether to like or dislike the user
-              required:
-                - like
-      responses:
-        '204':
-          description: Like/Dislike removed successfully
-        '404':
-          description: User not found
-          content:
-            application/json:
-              schema:
-                $ref: './common.yaml#/components/schemas/ErrorResponse'
-              example:
-                error: "Not Found"
-                message: "User not found"
-                code: "USER_NOT_FOUND"
-        '401':
-          description: Unauthorized
-          content:
-            application/json:
-              schema:
-                $ref: './common.yaml#/components/schemas/ErrorResponse'
-              example:
-                error: "Unauthorized"
-                message: "You must be logged in to remove a like/dislike"
-                code: "UNAUTHORIZED"
-  blockUser:
-    get:
-      summary: Get blocked users for a specific user
+      summary: Take a like back
       description: |
-        Retrieve blocked users for a specific user profile.
-
-        **Privacy Rules:**
-        - Only returns blocks if the requested user ID matches the authenticated user
-        - Cannot view other users' block lists for privacy and safety reasons
-        - Use `/users/blocks` endpoint instead for current user's blocks
+        Removes the like and any match, which also disables the chat. Notifies UNLIKE to the
+        other user when they were connected.
       tags:
         - User
-        - Blocks
-      operationId: getBlockedUsers
+        - Interactions
+      operationId: unlikeUser
       security:
         - bearerAuth: []
       parameters:
-        - name: id
-          in: path
-          required: true
-          description: The ID of the user to retrieve blocked users for (must be current user)
-          schema:
-            type: string
-            format: uuid
-            description: The unique identifier of the user
-        - name: limit
-          in: query
-          required: false
-          description: Maximum number of results to return
-          schema:
-            type: integer
-            format: int32
-            example: 10
-        - name: page
-          in: query
-          required: false
-          description: Page number for pagination
-          schema:
-            type: integer
-            format: int32
-            example: 1
+        - $ref: '#/components/parameters/UserId'
       responses:
         '200':
-          description: List of blocked users retrieved successfully
+          description: Unliked
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/User'
-        '403':
-          description: Forbidden - can only view your own block list
-          content:
-            application/json:
-              schema:
-                $ref: './common.yaml#/components/schemas/ErrorResponse'
-              example:
-                error: "Forbidden"
-                message: "You can only view your own block list. Use /users/blocks instead."
-                code: "PRIVACY_VIOLATION"
+                $ref: '#/components/schemas/LikeResponse'
+              example: { liked: false, connected: false }
         '404':
-          description: User not found
-          content:
-            application/json:
-              schema:
-                $ref: './common.yaml#/components/schemas/ErrorResponse'
-              example:
-                error: "Not Found"
-                message: "User not found"
-                code: "USER_NOT_FOUND"
-        '401':
-          description: Unauthorized
-          content:
-            application/json:
-              schema:
-                $ref: './common.yaml#/components/schemas/ErrorResponse'
-              example:
-                error: "Unauthorized"
-                message: "You must be logged in to block a user"
-                code: "UNAUTHORIZED"
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  blockUser:
     post:
-      summary: Block selected user
-      description: Block a user from interacting with the current user.
+      summary: Block a user
+      description: |
+        Removes likes and the match in both directions. A blocked user disappears from discover
+        and search, cannot chat, and causes no notifications.
       tags:
         - User
+        - Interactions
       operationId: blockUser
       security:
         - bearerAuth: []
       parameters:
-        - name: id
-          in: path
-          required: true
-          description: The ID of the user to block
-          schema:
-            type: string
-            format: uuid
-            description: The unique identifier of the user
+        - $ref: '#/components/parameters/UserId'
       responses:
-        '204':
-          description: User blocked successfully
+        '200':
+          description: Blocked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BlockResponse'
+              example: { blocked: true }
         '404':
-          description: User not found
-          content:
-            application/json:
-              schema:
-                $ref: './common.yaml#/components/schemas/ErrorResponse'
-              example:
-                error: "Not Found"
-                message: "User not found"
-                code: "USER_NOT_FOUND"
-        '401':
-          description: Unauthorized
-          content:
-            application/json:
-              schema:
-                $ref: './common.yaml#/components/schemas/ErrorResponse'
-              example:
-                error: "Unauthorized"
-                message: "You must be logged in to block a user"
-                code: "UNAUTHORIZED"
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
     delete:
-      summary: Unblock selected user
-      description: Unblock a previously blocked user.
+      summary: Unblock a user
       tags:
         - User
+        - Interactions
       operationId: unblockUser
       security:
         - bearerAuth: []
       parameters:
-        - name: id
-          in: path
-          required: true
-          description: The ID of the user to unblock
-          schema:
-            type: string
-            format: uuid
-            description: The unique identifier of the user
+        - $ref: '#/components/parameters/UserId'
       responses:
-        '204':
-          description: User unblocked successfully
+        '200':
+          description: Unblocked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BlockResponse'
+              example: { blocked: false }
         '404':
-          description: User not found
-          content:
-            application/json:
-              schema:
-                $ref: './common.yaml#/components/schemas/ErrorResponse'
-              example:
-                error: "Not Found"
-                message: "User not found"
-                code: "USER_NOT_FOUND"
-        '401':
-          description: Unauthorized
-          content:
-            application/json:
-              schema:
-                $ref: './common.yaml#/components/schemas/ErrorResponse'
-              example:
-                error: "Unauthorized"
-                message: "You must be logged in to unblock a user"
-                code: "UNAUTHORIZED"
-
-  userMatches:
-    get:
-      summary: Get current user's matches
-      description: |
-        Retrieve a list of matches for the current authenticated user.
-
-        **Privacy Rules:**
-        - Only returns matches for the authenticated user
-        - Cannot view other users' matches for privacy reasons
+          $ref: '#/components/responses/NotFound'
+  reportUser:
+    post:
+      summary: Report a fake account
+      description: Idempotent per pair. The first report is 201, a repeat is 200.
       tags:
         - User
-        - Matches
-      operationId: getCurrentUserMatches
+        - Interactions
+      operationId: reportUser
       security:
         - bearerAuth: []
       parameters:
-        - name: page
-          in: query
-          required: false
-          description: Page number for pagination
-          schema:
-            type: integer
-            default: 1
-            minimum: 1
-        - name: limit
-          in: query
-          required: false
-          description: Number of results per page
-          schema:
-            type: integer
-            default: 20
-            minimum: 1
-            maximum: 100
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  maxLength: 255
       responses:
         '200':
-          description: List of user matches retrieved successfully
+          description: Already reported
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  total:
-                    type: integer
-                    description: Total number of matches
-                  page:
-                    type: integer
-                    description: Current page number
-                  totalPages:
-                    type: integer
-                    description: Total number of pages
-                  matches:
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        user:
-                          $ref: '#/components/schemas/User'
-                        matchedAt:
-                          type: string
-                          format: date-time
-                          description: When the match was created
-                        lastMessageAt:
-                          type: string
-                          format: date-time
-                          description: When the last message was sent (if any)
-                        unreadMessages:
-                          type: integer
-                          description: Number of unread messages from this match
-                          minimum: 0
-                      required:
-                        - user
-                        - matchedAt
-                        - unreadMessages
-        '401':
-          description: Unauthorized
+                $ref: '#/components/schemas/ReportResponse'
+        '201':
+          description: Reported
           content:
             application/json:
               schema:
-                $ref: './common.yaml#/components/schemas/ErrorResponse'
-              example:
-                error: "Unauthorized"
-                message: "You must be logged in to view matches"
-                code: "UNAUTHORIZED"
-
-  userLikes:
+                $ref: '#/components/schemas/ReportResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  meVisitors:
     get:
-      summary: Get current user's likes
-      description: |
-        Retrieve lists of users that the current user has liked and users who have liked the current user.
-
-        **Privacy Rules:**
-        - Users can only see their own likes (given and received)
-        - Returns separate lists for likes given and likes received
-        - Includes like timestamps and status
+      summary: Who viewed my profile
+      description: One row per visitor (their latest visit), newest first.
       tags:
         - User
-        - Likes
-      operationId: getCurrentUserLikes
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: type
-          in: query
-          required: false
-          description: Filter by like type
-          schema:
-            type: string
-            enum: [given, received, mutual]
-            default: received
-        - name: page
-          in: query
-          required: false
-          description: Page number for pagination
-          schema:
-            type: integer
-            default: 1
-            minimum: 1
-        - name: limit
-          in: query
-          required: false
-          description: Number of results per page
-          schema:
-            type: integer
-            default: 20
-            minimum: 1
-            maximum: 100
-      responses:
-        '200':
-          description: User likes retrieved successfully
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  type:
-                    type: string
-                    enum: [given, received, mutual]
-                    description: Type of likes returned
-                  total:
-                    type: integer
-                    description: Total number of likes of this type
-                  page:
-                    type: integer
-                    description: Current page number
-                  totalPages:
-                    type: integer
-                    description: Total number of pages
-                  likes:
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        user:
-                          $ref: '#/components/schemas/User'
-                        likedAt:
-                          type: string
-                          format: date-time
-                          description: When the like was created
-                        isMatch:
-                          type: boolean
-                          description: Whether this like resulted in a mutual match
-                      required:
-                        - user
-                        - likedAt
-                        - isMatch
-        '401':
-          description: Unauthorized
-          content:
-            application/json:
-              schema:
-                $ref: './common.yaml#/components/schemas/ErrorResponse'
-              example:
-                error: "Unauthorized"
-                message: "You must be logged in to view likes"
-                code: "UNAUTHORIZED"
-
-  userBlocks:
-    get:
-      summary: Get current user's blocked users
-      description: |
-        Retrieve the list of users that the current user has blocked.
-
-        **Privacy Rules:**
-        - Users can only see their own block list
-        - Does not reveal who has blocked the current user (for safety)
-        - Includes block timestamps
-      tags:
-        - User
-        - Blocks
-      operationId: getCurrentUserBlocks
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: page
-          in: query
-          required: false
-          description: Page number for pagination
-          schema:
-            type: integer
-            default: 1
-            minimum: 1
-        - name: limit
-          in: query
-          required: false
-          description: Number of results per page
-          schema:
-            type: integer
-            default: 20
-            minimum: 1
-            maximum: 100
-      responses:
-        '200':
-          description: Blocked users retrieved successfully
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  total:
-                    type: integer
-                    description: Total number of blocked users
-                  page:
-                    type: integer
-                    description: Current page number
-                  totalPages:
-                    type: integer
-                    description: Total number of pages
-                  blockedUsers:
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        user:
-                          $ref: '#/components/schemas/User'
-                        blockedAt:
-                          type: string
-                          format: date-time
-                          description: When the user was blocked
-                        reason:
-                          type: string
-                          description: Optional reason for blocking (if provided)
-                          example: "Inappropriate behavior"
-                      required:
-                        - user
-                        - blockedAt
-        '401':
-          description: Unauthorized
-          content:
-            application/json:
-              schema:
-                $ref: './common.yaml#/components/schemas/ErrorResponse'
-              example:
-                error: "Unauthorized"
-                message: "You must be logged in to view blocked users"
-                code: "UNAUTHORIZED"
-  search:
-    get:
-      summary: Search for users
-      description: Search for users based on various criteria with standardized pagination.
-      tags:
-        - User
-      operationId: searchUsers
+      operationId: getMyVisitors
       security:
         - bearerAuth: []
       parameters:
         - $ref: './pagination.yaml#/components/parameters/PageParam'
         - $ref: './pagination.yaml#/components/parameters/LimitParam'
-        - $ref: './pagination.yaml#/components/parameters/SortParam'
-        - $ref: './pagination.yaml#/components/parameters/OrderParam'
-        - name: query
-          in: query
-          required: false
-          description: Search query string (e.g., name, interests)
-          schema:
-            type: string
-            example: "john"
-        - name: age_min
-          in: query
-          required: false
-          description: Minimum age filter
-          schema:
-            type: integer
-            minimum: 18
-            maximum: 100
-            example: 21
-        - name: age_max
-          in: query
-          required: false
-          description: Maximum age filter
-          schema:
-            type: integer
-            minimum: 18
-            maximum: 100
-            example: 35
-        - name: gender
-          in: query
-          required: false
-          description: Filter by gender
-          schema:
-            type: string
-            enum: [male, female, other]
-            example: "female"
-        - name: location
-          in: query
-          required: false
-          description: Location filter (lat,lng format)
-          schema:
-            type: string
-            pattern: '^-?\d+\.?\d*,-?\d+\.?\d*$'
-            example: "40.7128,-74.0060"
-        - name: max_distance
-          in: query
-          required: false
-          description: Maximum distance from location in kilometers
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 1000
-            default: 50
-            example: 25
-        - name: interests
-          in: query
-          required: false
-          description: Comma-separated list of hashtags/interests to filter by
-          schema:
-            type: string
-            example: "hiking,photography,music"
       responses:
         '200':
-          description: List of users matching the search criteria retrieved successfully
+          description: Visitors
           content:
             application/json:
               schema:
-                allOf:
-                  - $ref: './pagination.yaml#/components/schemas/PaginatedResponse'
-                  - type: object
-                    properties:
-                      data:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/User'
-                        description: Array of users matching search criteria
-              example:
-                data:
-                  - id: "550e8400-e29b-41d4-a716-446655440000"
-                    first_name: "John"
-                    last_name: "Doe"
-                    birth_date: "1995-05-15"
-                    gender: "male"
-                    fame_rating: 4
-                    online_status: true
-                meta:
-                  total_items: 42
-                  total_pages: 5
-                  current_page: 1
-                  per_page: 10
-                  has_previous: false
-                  has_next: true
-                links:
-                  first: "https://127.0.0.1/api/users/search?page=1&limit=10"
-                  last: "https://127.0.0.1/api/users/search?page=5&limit=10"
-                  next: "https://127.0.0.1/api/users/search?page=2&limit=10"
-                  self: "https://127.0.0.1/api/users/search?page=1&limit=10"
-        '400':
-          description: Bad request - invalid query parameters
+                type: object
+                required: [data, meta, links]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Visitor'
+                  meta:
+                    $ref: './pagination.yaml#/components/schemas/PaginationMeta'
+                  links:
+                    $ref: './pagination.yaml#/components/schemas/PaginationLinks'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  meLikers:
+    get:
+      summary: Who liked me
+      tags:
+        - User
+      operationId: getMyLikers
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: './pagination.yaml#/components/parameters/PageParam'
+        - $ref: './pagination.yaml#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Likers, newest first
           content:
             application/json:
               schema:
-                $ref: './common.yaml#/components/schemas/ErrorResponse'
-              example:
-                error: "Bad Request"
-                message: "Invalid query parameters"
-                code: "BAD_REQUEST"
+                type: object
+                required: [data, meta, links]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Liker'
+                  meta:
+                    $ref: './pagination.yaml#/components/schemas/PaginationMeta'
+                  links:
+                    $ref: './pagination.yaml#/components/schemas/PaginationLinks'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  meMatches:
+    get:
+      summary: My connections
+      tags:
+        - User
+      operationId: getMyMatches
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: './pagination.yaml#/components/parameters/PageParam'
+        - $ref: './pagination.yaml#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Connections, newest first, with their chat room
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta, links]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MatchEntry'
+                  meta:
+                    $ref: './pagination.yaml#/components/schemas/PaginationMeta'
+                  links:
+                    $ref: './pagination.yaml#/components/schemas/PaginationLinks'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   discover:
     get:
-      summary: Discover potential matches
+      summary: Suggested profiles
       description: |
-        Get potential matches using the matching algorithm with standardized pagination.
-
-        **Algorithm Features:**
-        - Filters out already seen/liked/passed users
-        - Considers user preferences (age, location, orientation)
-        - Excludes blocked users and users who blocked you
-        - Uses fame rating and compatibility scoring
-        - Geographic distance-based scoring with PostGIS
-        - Common hashtag/interest matching
-
-        **Pagination Strategy:**
-        - Uses standardized page/limit pagination for consistent results
-        - Algorithm applies scoring and filtering on each request
-        - Provides full pagination metadata and navigation links
+        Users compatible in both directions (my orientation accepts their gender and theirs
+        accepts mine; no orientation counts as bisexual), excluding blocked users (either
+        direction), users I already liked, and myself. The default `score` sort puts users within
+        50 km first, then ranks by distance, common tags and fame. An empty result is 200 with
+        `data: []`.
       tags:
         - User
         - Discovery
@@ -1055,139 +547,168 @@ paths:
       parameters:
         - $ref: './pagination.yaml#/components/parameters/PageParam'
         - $ref: './pagination.yaml#/components/parameters/LimitParam'
-        - name: maxDistance
-          in: query
-          description: Maximum distance in kilometers
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 1000
-            default: 50
-            example: 25
-        - name: ageMin
-          in: query
-          description: Minimum age filter
-          schema:
-            type: integer
-            minimum: 18
-            maximum: 100
-            default: 18
-            example: 21
-        - name: ageMax
-          in: query
-          description: Maximum age filter
-          schema:
-            type: integer
-            minimum: 18
-            maximum: 100
-            default: 100
-            example: 35
-        - name: minFameRating
-          in: query
-          description: Minimum fame rating filter
-          schema:
-            type: number
-            format: float
-            minimum: 0
-            maximum: 5
-            default: 0
-            example: 2.5
+        - $ref: '#/components/parameters/Sort'
+        - $ref: '#/components/parameters/Order'
+        - $ref: '#/components/parameters/AgeMin'
+        - $ref: '#/components/parameters/AgeMax'
+        - $ref: '#/components/parameters/MaxDistance'
+        - $ref: '#/components/parameters/MinFame'
+        - $ref: '#/components/parameters/MaxFame'
+        - $ref: '#/components/parameters/MinCommonTags'
+        - $ref: '#/components/parameters/Tags'
       responses:
         '200':
-          description: Potential matches retrieved successfully
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: './pagination.yaml#/components/schemas/PaginatedResponse'
-                  - type: object
-                    properties:
-                      data:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/User'
-                        description: Array of discoverable users
-                      filters:
-                        type: object
-                        description: Applied filters for the request
-                        properties:
-                          maxDistance:
-                            type: integer
-                            example: 50
-                          ageRange:
-                            type: object
-                            properties:
-                              min:
-                                type: integer
-                                example: 18
-                              max:
-                                type: integer
-                                example: 100
-                          minFameRating:
-                            type: number
-                            format: float
-                            example: 0
-              example:
-                data:
-                  - id: "550e8400-e29b-41d4-a716-446655440000"
-                    first_name: "Alice"
-                    last_name: "Johnson"
-                    birth_date: "1995-03-15"
-                    gender: "female"
-                    fame_rating: 4
-                    online_status: true
-                meta:
-                  total_items: 142
-                  total_pages: 8
-                  current_page: 1
-                  per_page: 20
-                  has_previous: false
-                  has_next: true
-                links:
-                  first: "https://127.0.0.1/api/users/discover?page=1&limit=20"
-                  last: "https://127.0.0.1/api/users/discover?page=8&limit=20"
-                  next: "https://127.0.0.1/api/users/discover?page=2&limit=20"
-                  self: "https://127.0.0.1/api/users/discover?page=1&limit=20"
-                filters:
-                  maxDistance: 50
-                  ageRange:
-                    min: 18
-                    max: 100
-                  minFameRating: 0
-        '204':
-          description: No more users to discover
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  message:
-                    type: string
-                    example: "No more potential matches available"
-                  suggestions:
-                    type: array
-                    items:
-                      type: string
-                    example:
-                      - "Try expanding your distance preferences"
-                      - "Consider adjusting your age range"
-                      - "Add more interests to your profile"
+          $ref: '#/components/responses/UserPage'
         '400':
-          description: Bad request - invalid parameters
-          content:
-            application/json:
-              schema:
-                $ref: './common.yaml#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/BadRequest'
         '401':
-          description: Unauthorized
-          content:
-            application/json:
-              schema:
-                $ref: './common.yaml#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/Unauthorized'
+  search:
+    get:
+      summary: Search profiles
+      description: |
+        Same parameters and shape as discover, plus `lat`, `lng` and `radius`, which set the
+        location criterion and replace the caller's position as the origin of `distance_km`.
+        Search includes users I liked, and still excludes blocked users and myself.
+      tags:
+        - User
+        - Discovery
+      operationId: searchUsers
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: './pagination.yaml#/components/parameters/PageParam'
+        - $ref: './pagination.yaml#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/Sort'
+        - $ref: '#/components/parameters/Order'
+        - $ref: '#/components/parameters/AgeMin'
+        - $ref: '#/components/parameters/AgeMax'
+        - $ref: '#/components/parameters/MaxDistance'
+        - $ref: '#/components/parameters/MinFame'
+        - $ref: '#/components/parameters/MaxFame'
+        - $ref: '#/components/parameters/MinCommonTags'
+        - $ref: '#/components/parameters/Tags'
+        - name: lat
+          in: query
+          description: Latitude of the search origin (with lng)
+          schema: { type: number, minimum: -90, maximum: 90 }
+        - name: lng
+          in: query
+          description: Longitude of the search origin (with lat)
+          schema: { type: number, minimum: -180, maximum: 180 }
+        - name: radius
+          in: query
+          description: Maximum distance in km from the origin
+          schema: { type: number, minimum: 0, maximum: 100000 }
+      responses:
+        '200':
+          $ref: '#/components/responses/UserPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
 components:
+  parameters:
+    UserId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Sort:
+      name: sort
+      in: query
+      schema:
+        type: string
+        enum: [score, age, distance, fame, tags]
+        default: score
+    Order:
+      name: order
+      in: query
+      description: Defaults to asc for distance and age, desc otherwise
+      schema:
+        type: string
+        enum: [asc, desc]
+    AgeMin:
+      name: ageMin
+      in: query
+      schema: { type: integer, minimum: 18, maximum: 120 }
+    AgeMax:
+      name: ageMax
+      in: query
+      schema: { type: integer, minimum: 18, maximum: 120 }
+    MaxDistance:
+      name: maxDistance
+      in: query
+      description: Kilometres
+      schema: { type: number, minimum: 0, maximum: 100000 }
+    MinFame:
+      name: minFame
+      in: query
+      schema: { type: number, minimum: 0, maximum: 5 }
+    MaxFame:
+      name: maxFame
+      in: query
+      schema: { type: number, minimum: 0, maximum: 5 }
+    MinCommonTags:
+      name: minCommonTags
+      in: query
+      schema: { type: integer, minimum: 0 }
+    Tags:
+      name: tags
+      in: query
+      description: Comma-separated tag names; a user matches with at least one of them
+      schema: { type: string, example: "music,travel" }
+
+  responses:
+    BadRequest:
+      description: Invalid input
+      content:
+        application/json:
+          schema:
+            $ref: './common.yaml#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: Missing or invalid access token
+      content:
+        application/json:
+          schema:
+            $ref: './common.yaml#/components/schemas/ErrorResponse'
+    NotFound:
+      description: No such user (or the user blocked the caller)
+      content:
+        application/json:
+          schema:
+            $ref: './common.yaml#/components/schemas/ErrorResponse'
+    TooManyRequests:
+      description: Rate limited (30 actions per minute)
+      content:
+        application/json:
+          schema:
+            $ref: './common.yaml#/components/schemas/ErrorResponse'
+    UserPage:
+      description: A page of profiles (200 with an empty `data` when nothing matches)
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data, meta, links]
+            properties:
+              data:
+                type: array
+                items:
+                  $ref: '#/components/schemas/User'
+              meta:
+                $ref: './pagination.yaml#/components/schemas/PaginationMeta'
+              links:
+                $ref: './pagination.yaml#/components/schemas/PaginationLinks'
+
   schemas:
     User:
+      description: |
+        PublicUser: any user other than the caller. Never contains email, password or tokens.
+        The caller's own profile (Self) adds `email`, `location_manual` and `has_profile_picture`.
       type: object
       properties:
         id:
@@ -1196,24 +717,29 @@ components:
         email:
           type: string
           format: email
+          description: Self only
         name:
+          type: string
+          description: The username
+        first_name:
+          type: string
+        last_name:
           type: string
         birth_date:
           type: string
           format: date
+        age:
+          type: integer
         bio:
-          type: string
-        first_name:
-          type: string
-        last_name:
           type: string
         gender:
           type: string
           enum: [male, female, other]
         sexual_orientation:
           type: string
-          enum: [heterosexual, homosexual, bisexual, other]
+          enum: [heterosexual, homosexual, bisexual]
         location:
+          description: null when unknown
           type: object
           properties:
             latitude:
@@ -1222,18 +748,26 @@ components:
             longitude:
               type: number
               format: float
+        distance_km:
+          type: [number, 'null']
+          description: From the caller (or the search origin); null when a position is unknown
         fame_rating:
-          type: integer
-          minimum: 0.5
-          maximum: 5.0
+          type: number
+          minimum: 0
+          maximum: 5
+          description: Computed by the database, one decimal (see README)
         online_status:
           type: boolean
+        last_seen:
+          type: string
+          format: date-time
         likes_received:
           type: integer
           minimum: 0
         views:
           type: integer
           minimum: 0
+          description: Distinct visitors
         matches:
           type: integer
           minimum: 0
@@ -1241,75 +775,174 @@ components:
           type: array
           items:
             $ref: './photos.yaml#/components/schemas/Photo'
+        main_photo_url:
+          type: [string, 'null']
         hashtags:
           type: array
           items:
             type: string
-    UserProfilePatchRequest:
+        common_tags:
+          type: integer
+          description: Tags shared with the caller
+        location_manual:
+          type: boolean
+          description: Self only
+        has_profile_picture:
+          type: boolean
+          description: Self only
+    SelfResponse:
       type: object
+      required: [user]
       properties:
-        username:
+        user:
+          $ref: '#/components/schemas/User'
+    Relation:
+      type: object
+      required: [liked_by_me, likes_me, connected, blocked_by_me, reported_by_me]
+      properties:
+        liked_by_me:
+          type: boolean
+        likes_me:
+          type: boolean
+        connected:
+          type: boolean
+          description: Mutual likes and no block; chat is allowed
+        blocked_by_me:
+          type: boolean
+        reported_by_me:
+          type: boolean
+    UserWithRelation:
+      allOf:
+        - $ref: '#/components/schemas/User'
+        - type: object
+          required: [relation]
+          properties:
+            relation:
+              $ref: '#/components/schemas/Relation'
+    UserSummary:
+      type: object
+      required: [id, name, first_name, age, main_photo_url, fame_rating, online_status, last_seen]
+      properties:
+        id:
           type: string
-        bio:
+          format: uuid
+        name:
           type: string
         first_name:
+          type: [string, 'null']
+        age:
+          type: [integer, 'null']
+        main_photo_url:
+          type: [string, 'null']
+        fame_rating:
+          type: number
+        online_status:
+          type: boolean
+        last_seen:
           type: string
+          format: date-time
+    Visitor:
+      type: object
+      required: [user, viewed_at]
+      properties:
+        user:
+          $ref: '#/components/schemas/UserSummary'
+        viewed_at:
+          type: string
+          format: date-time
+    Liker:
+      type: object
+      required: [user, liked_at, connected]
+      properties:
+        user:
+          $ref: '#/components/schemas/UserSummary'
+        liked_at:
+          type: string
+          format: date-time
+        connected:
+          type: boolean
+    MatchEntry:
+      type: object
+      required: [user, matched_at, chat_room_id]
+      properties:
+        user:
+          $ref: '#/components/schemas/UserSummary'
+        matched_at:
+          type: string
+          format: date-time
+        chat_room_id:
+          type: [string, 'null']
+          format: uuid
+    UserProfilePatchRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        first_name:
+          type: string
+          minLength: 1
+          maxLength: 50
         last_name:
           type: string
-        birth_date:
-          type: string
-          format: date
+          minLength: 1
+          maxLength: 50
         email:
           type: string
           format: email
-        sexual_orientation:
+        bio:
           type: string
-          enum: [heterosexual, homosexual, bisexual]
-          default: bisexual
+          maxLength: 500
         gender:
           type: string
           enum: [male, female, other]
-          default: other
+        sexual_orientation:
+          type: string
+          description: '"other" (no preference) is stored as bisexual'
+          enum: [heterosexual, homosexual, bisexual, other]
+        birth_date:
+          type: string
+          format: date
+          description: At least 18 years ago
         location:
           type: object
+          required: [latitude, longitude]
           properties:
             latitude:
               type: number
-              format: float
+              minimum: -90
+              maximum: 90
             longitude:
               type: number
-              format: float
-    SuccessfulLikeResponse:
+              minimum: -180
+              maximum: 180
+    LikeResponse:
       type: object
+      required: [liked, connected]
       properties:
-        message:
-          type: string
-          example: "User successfully liked/Disliked"
-        isMatch:
+        liked:
           type: boolean
-          description: Indicates if the like resulted in a mutual match
-          example: true
-        matchId:
-          type: string
-          format: uuid
-          description: The ID of the match, if applicable
-          example: "d1e5f1c2-3b4c-4f5d-8e6f-7g8h9i0j1k2l"
-        action:
-          type: string
-          enum: [like, dislike]
-          description: The action taken, either "like" or "dislike"
-          example: "like"
-        targetUserId:
-          type: string
-          format: uuid
-          description: The ID of the user who was liked/disliked
-          example: "3631423c-fc47-4ba9-bffc-448bed706aec"
+        connected:
+          type: boolean
+    BlockResponse:
+      type: object
+      required: [blocked]
+      properties:
+        blocked:
+          type: boolean
+    ReportResponse:
+      type: object
+      required: [reported]
+      properties:
+        reported:
+          type: boolean
+          const: true
     smallUser:
       type: object
       properties:
         id:
           type: string
           format: uuid
+        name:
+          type: string
         first_name:
           type: string
         last_name:
@@ -1317,10 +950,10 @@ components:
         online_status:
           type: boolean
         main_photo:
+          description: null when the user has no profile picture
           $ref: './photos.yaml#/components/schemas/Photo'
       required:
         - id
         - first_name
         - last_name
         - online_status
-        - main_photo

@@ -1,140 +1,190 @@
 openapi: 3.1.1
-info: 
-  title:   Hashtags schema
+info:
+  title: Hashtags schema
   version: 1.0.0
-  description: Schema for hashtags used in the application
+  description: |
+    Interest tags. A name is lower-case `[a-z0-9_]{1,30}`; a leading `#` is stripped. A name
+    exists once and is shared by every user who uses it.
 
 paths:
   hashtags:
     get:
-      summary: Get all hashtags
+      summary: Every tag, paginated
       operationId: getAllHashtags
       security:
         - bearerAuth: []
-      parameters: 
+      parameters:
         - $ref: './pagination.yaml#/components/parameters/PageParam'
         - $ref: './pagination.yaml#/components/parameters/LimitParam'
         - $ref: './pagination.yaml#/components/parameters/SortParam'
         - $ref: './pagination.yaml#/components/parameters/OrderParam'
-        - name: query
-          in: query
-          required: false
-          description: Search query for filtering hashtags
-          schema:
-            type: string
       responses:
         '200':
-          description: A list of hashtags
+          description: A page of tags
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta, links]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Hashtag'
+                  meta:
+                    $ref: './pagination.yaml#/components/schemas/PaginationMeta'
+                  links:
+                    $ref: './pagination.yaml#/components/schemas/PaginationLinks'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      summary: Create a tag if it is new, and attach it to the caller
+      operationId: createAndAttachHashtag
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  example: "#Hiking"
+      responses:
+        '200':
+          description: The tag, now on the caller's profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TagRef'
+              example: { id: 12, name: hiking }
+        '400':
+          description: INVALID_TAG
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  hashtagSearch:
+    get:
+      summary: Autocomplete tags by prefix
+      description: Up to 10 tags starting with `q`, most used first. An empty `q` gives the most used tags.
+      operationId: searchHashtags
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+            example: tra
+      responses:
+        '200':
+          description: Matching tags
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 10
+                items:
+                  $ref: '#/components/schemas/TagRef'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  hashtagMine:
+    get:
+      summary: The caller's tags
+      operationId: getMyHashtags
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Tags on the caller's profile
           content:
             application/json:
               schema:
                 type: array
                 items:
-                  $ref: './pagination.yaml#/components/schemas/PaginatedResponse'
-        '204':
-          description: No hashtags found
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  message:
-                    type: string
-                    example: "No hashtags found"
+                  $ref: '#/components/schemas/TagRef'
         '401':
-          description: Unauthorized
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  message:
-                    type: string
-                    example: "Unauthorized access"
+          $ref: '#/components/responses/Unauthorized'
   hashtagById:
     post:
-      summary: Adds an hashtag to the user's hashtags
+      summary: Attach an existing tag to the caller
       operationId: addHashtagToUser
       security:
         - bearerAuth: []
       parameters:
-        - name: id
-          in: path
-          required: true
-          description: The ID of the hashtag to add
-          schema:
-            type: number
+        - $ref: '#/components/parameters/HashtagId'
       responses:
         '200':
-          description: Hashtag added successfully
+          description: Attached
           content:
             application/json:
               schema:
-                $ref: './common.yaml#/components/schemas/SuccessResponse'
+                type: object
+                properties:
+                  message:
+                    type: string
+                  hashtag:
+                    $ref: '#/components/schemas/TagRef'
         '404':
-          description: Hashtag not found
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  message:
-                    type: string
-                    example: "Hashtag not found"
+          $ref: '#/components/responses/NotFound'
         '401':
-          description: Unauthorized
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  message:
-                    type: string
-                    example: "Unauthorized access"
+          $ref: '#/components/responses/Unauthorized'
     delete:
-      summary: removes
+      summary: Detach a tag from the caller
       operationId: removeHashtagFromUser
-      parameters:
-        - name: id
-          in: path
-          required: true
-          description: The ID of the hashtag to remove
-          schema:
-            type: number
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/HashtagId'
       responses:
         '200':
-          description: Hashtag removed successfully
+          description: Detached (the tag itself stays)
           content:
             application/json:
               schema:
                 $ref: './common.yaml#/components/schemas/SuccessResponse'
-              example:
-                message: "Hashtag removed successfully"
         '404':
-          description: Hashtag not found
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  message:
-                    type: string
-                    example: "Hashtag not found"
+          $ref: '#/components/responses/NotFound'
         '401':
-          description: Unauthorized
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  message:
-                    type: string
-                    example: "Unauthorized access"
+          $ref: '#/components/responses/Unauthorized'
 
-components: 
+components:
+  parameters:
+    HashtagId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+  responses:
+    Unauthorized:
+      description: Missing or invalid access token
+      content:
+        application/json:
+          schema:
+            $ref: './common.yaml#/components/schemas/ErrorResponse'
+    NotFound:
+      description: No such tag (or not on the caller's profile)
+      content:
+        application/json:
+          schema:
+            $ref: './common.yaml#/components/schemas/ErrorResponse'
   schemas:
+    TagRef:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+          example: travel
     Hashtag:
       type: object
       properties:
@@ -143,7 +193,7 @@ components:
         name:
           type: string
           description: The name of the hashtag
-          example: "#example"
+          example: "travel"
         created_at:
           type: string
           format: date-time

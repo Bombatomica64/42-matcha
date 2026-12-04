@@ -1,4 +1,3 @@
-import type { PaginatedResponse } from "@generated/typescript/api";
 import type {
 	GeoJsonPoint,
 	User,
@@ -7,7 +6,6 @@ import type {
 	UserUpdate,
 } from "@models/user.entity";
 import { BaseRepository } from "@orm/base-repository";
-import { createPaginatedResponse } from "@utils/pagination";
 import type { Pool } from "pg";
 
 /**
@@ -244,88 +242,21 @@ export class UserRepository extends BaseRepository<UserRecord> {
 		return updated ? this.findUserById(id) : null;
 	}
 
+	/** Set an approximate (not manual) location, only while the user still has none. */
+	async setApproximateLocation(id: string, latitude: number, longitude: number): Promise<boolean> {
+		const result = await this.pool.query(
+			`UPDATE users SET location = ST_SetSRID(ST_MakePoint($2, $3), 4326)::geography,
+				location_manual = false
+			 WHERE id = $1 AND location IS NULL`,
+			[id, longitude, latitude],
+		);
+		return (result.rowCount ?? 0) > 0;
+	}
+
 	async setOnlineStatus(id: string, isOnline: boolean): Promise<void> {
 		await this.pool.query("UPDATE users SET online_status = $2, last_seen = NOW() WHERE id = $1", [
 			id,
 			isOnline,
 		]);
 	}
-
-	/** Text/age/gender/tag/radius search, excluding the caller and blocks in either direction. */
-	async searchUsers(
-		currentUserId: string,
-		criteria: UserSearchCriteria,
-	): Promise<PaginatedResponse<User>> {
-		const page = Math.max(1, criteria.page ?? 1);
-		const perPage = Math.min(Math.max(1, criteria.perPage ?? 10), 50);
-		const params: unknown[] = [currentUserId];
-		const conditions = [
-			"u.activated = true",
-			"u.id <> $1",
-			`NOT EXISTS (SELECT 1 FROM user_blocks b WHERE (b.blocker_id = $1 AND b.blocked_id = u.id)
-				OR (b.blocker_id = u.id AND b.blocked_id = $1))`,
-		];
-		const add = (sql: (n: number) => string, value: unknown) => {
-			params.push(value);
-			conditions.push(sql(params.length));
-		};
-		if (criteria.query) {
-			add(
-				(n) =>
-					`(u.first_name ILIKE $${n} OR u.last_name ILIKE $${n} OR u.username ILIKE $${n} OR u.bio ILIKE $${n})`,
-				`%${criteria.query}%`,
-			);
-		}
-		if (criteria.ageMin !== undefined) {
-			add((n) => `EXTRACT(YEAR FROM AGE(u.birth_date)) >= $${n}`, criteria.ageMin);
-		}
-		if (criteria.ageMax !== undefined) {
-			add((n) => `EXTRACT(YEAR FROM AGE(u.birth_date)) <= $${n}`, criteria.ageMax);
-		}
-		if (criteria.gender) add((n) => `u.gender = $${n}`, criteria.gender);
-		if (criteria.interests && criteria.interests.length > 0) {
-			add(
-				(n) => `EXISTS (SELECT 1 FROM user_hashtags uh2 JOIN hashtags h2 ON uh2.hashtag_id = h2.id
-					WHERE uh2.user_id = u.id AND h2.name = ANY($${n}))`,
-				criteria.interests,
-			);
-		}
-		if (criteria.location) {
-			const { lat, lng, radius = 50 } = criteria.location;
-			params.push(lng, lat, radius);
-			const n = params.length;
-			conditions.push(
-				`ST_DWithin(u.location, ST_SetSRID(ST_MakePoint($${n - 2}, $${n - 1}), 4326)::geography, $${n} * 1000)`,
-			);
-		}
-		const where = conditions.join(" AND ");
-
-		const countResult = await this.pool.query<{ total: number }>(
-			`SELECT COUNT(*)::int AS total FROM users u WHERE ${where}`,
-			params,
-		);
-		const result = await this.pool.query<User>(
-			`SELECT ${USER_DETAILS_COLUMNS} FROM users u WHERE ${where}
-			 ORDER BY u.created_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
-			[...params, perPage, (page - 1) * perPage],
-		);
-		return createPaginatedResponse(
-			result.rows,
-			countResult.rows[0].total,
-			page,
-			perPage,
-			"/users/search",
-		);
-	}
-}
-
-export interface UserSearchCriteria {
-	query?: string;
-	ageMin?: number;
-	ageMax?: number;
-	gender?: string;
-	location?: { lat: number; lng: number; radius?: number };
-	interests?: string[];
-	page?: number;
-	perPage?: number;
 }
