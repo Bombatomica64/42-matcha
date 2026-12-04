@@ -123,7 +123,16 @@ export interface MatchEntry {
 	chat_room_id: string;
 }
 
-export type NotificationType = "LIKE" | "PROFILE_VIEW" | "MATCH" | "UNLIKE" | "MESSAGE";
+export type NotificationType =
+	| "LIKE"
+	| "PROFILE_VIEW"
+	| "MATCH"
+	| "UNLIKE"
+	| "MESSAGE"
+	| "DATE_PROPOSED"
+	| "DATE_ACCEPTED"
+	| "DATE_DECLINED"
+	| "DATE_CANCELLED";
 
 export interface NotificationActor {
 	id: string;
