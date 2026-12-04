@@ -1,5 +1,5 @@
-import { Component, inject, type OnInit, type OnDestroy } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, inject, type OnInit, type OnDestroy, ChangeDetectionStrategy } from '@angular/core';
+
 import { ButtonModule } from 'primeng/button';
 import { BadgeModule } from 'primeng/badge';
 import { NotificationService } from '../../services/notification';
@@ -11,7 +11,7 @@ type Notification = components["schemas"]["Notification"];
 @Component({
   selector: 'app-notification-display',
   standalone: true,
-  imports: [CommonModule, ButtonModule, BadgeModule],
+  imports: [ButtonModule, BadgeModule],
   template: `
     <div class="notification-container">
       <div class="notification-header">
@@ -63,6 +63,7 @@ type Notification = components["schemas"]["Notification"];
       }
     </div>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     .notification-container {
       max-width: 400px;

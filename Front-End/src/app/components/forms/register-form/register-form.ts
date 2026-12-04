@@ -2,7 +2,7 @@
 //import { IconField } from 'primeng/iconfield';
 //import { InputIcon } from 'primeng/inputicon';
 import { CommonModule } from "@angular/common";
-import { ChangeDetectorRef, Component, inject } from "@angular/core";
+import { ChangeDetectorRef, Component, inject, ChangeDetectionStrategy } from "@angular/core";
 import {
 	type AbstractControl,
 	FormControl,
@@ -75,6 +75,7 @@ export function adultValidator(minAge: number): ValidatorFn {
 		AutoFocusModule,
 	],
 	templateUrl: "./register-form.html",
+	changeDetection: ChangeDetectionStrategy.Eager,
 	styles: `
  	.register-btn {
 	  width: 100%;

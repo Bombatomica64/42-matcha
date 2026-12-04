@@ -1,4 +1,4 @@
-import { Component, inject, input, PLATFORM_ID, computed, signal, effect } from '@angular/core';
+import { Component, inject, input, PLATFORM_ID, computed, signal, effect, ChangeDetectionStrategy } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { MessageService } from 'primeng/api';
 import { PrimeNG } from 'primeng/config';
@@ -75,6 +75,7 @@ type ResponsiveOption = { breakpoint: string; numVisible: number }
     </p-galleria>
   </div>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     .example-list {
       display: flex;

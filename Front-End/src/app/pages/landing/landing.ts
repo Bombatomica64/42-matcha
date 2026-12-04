@@ -1,4 +1,4 @@
-import { Component } from "@angular/core";
+import { Component, ChangeDetectionStrategy } from "@angular/core";
 import { RouterLink } from "@angular/router";
 import { ButtonModule } from "primeng/button";
 
@@ -16,6 +16,7 @@ import { ButtonModule } from "primeng/button";
         severity="secondary">
 	</button>
   `,
+	changeDetection: ChangeDetectionStrategy.Eager,
 	styles: ``,
 })
 export class Landing {}

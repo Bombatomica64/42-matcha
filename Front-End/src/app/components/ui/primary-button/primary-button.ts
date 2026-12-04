@@ -1,4 +1,4 @@
-import { Component, input, output } from "@angular/core";
+import { Component, input, output, ChangeDetectionStrategy } from "@angular/core";
 
 @Component({
 	selector: "app-primary-button",
@@ -8,6 +8,7 @@ import { Component, input, output } from "@angular/core";
       {{ label() }}
     </button>
   `,
+	changeDetection: ChangeDetectionStrategy.Eager,
 	styles: [
 		`
     .primary-button {

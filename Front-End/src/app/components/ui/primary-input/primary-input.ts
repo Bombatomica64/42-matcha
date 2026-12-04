@@ -1,4 +1,4 @@
-import { Component, input } from "@angular/core";
+import { Component, input, ChangeDetectionStrategy } from "@angular/core";
 import { NG_VALUE_ACCESSOR } from "@angular/forms";
 
 @Component({
@@ -17,6 +17,7 @@ import { NG_VALUE_ACCESSOR } from "@angular/forms";
       primary-input works!
     </p>
   `,
+	changeDetection: ChangeDetectionStrategy.Eager,
 	styles: ``,
 })
 export class PrimaryInput {

@@ -1,4 +1,4 @@
-import { Component, inject, signal } from "@angular/core";
+import { Component, inject, signal, ChangeDetectionStrategy } from "@angular/core";
 import { ActivatedRoute } from "@angular/router";
 import { ButtonModule } from "primeng/button";
 import { HttpRequestService } from "../../services/http-request";
@@ -16,6 +16,7 @@ import { HttpRequestService } from "../../services/http-request";
       <p> {{ message() }} </p>
     }
   `,
+	changeDetection: ChangeDetectionStrategy.Eager,
 	styles: ``,
 })
 export class VerifyEmail {

@@ -9,8 +9,9 @@ import {
 	provideZonelessChangeDetection,
 } from "@angular/core";
 import {
-	provideClientHydration,
-	withEventReplay,
+  provideClientHydration,
+  withEventReplay,
+  withNoIncrementalHydration
 } from "@angular/platform-browser";
 import { provideAnimationsAsync } from "@angular/platform-browser/animations/async";
 import { provideRouter, withComponentInputBinding } from "@angular/router";
@@ -25,7 +26,7 @@ export const appConfig: ApplicationConfig = {
 		provideBrowserGlobalErrorListeners(),
 		provideZonelessChangeDetection(),
 		provideRouter(routes, withComponentInputBinding()),
-		provideClientHydration(withEventReplay()),
+		provideClientHydration(withEventReplay(), withNoIncrementalHydration()),
 		provideHttpClient(
 			withFetch(),
 			withInterceptors([tokenInterceptor, getTokenInterceptor]),

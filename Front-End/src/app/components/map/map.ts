@@ -1,14 +1,15 @@
 /** biome-ignore-all lint/complexity/useLiteralKeys: index signature */
 import {
-	type AfterViewInit,
-	Component,
-	type ElementRef,
-	input,
-	type OnChanges,
-	type OnDestroy,
-	output,
-	type SimpleChanges,
-	ViewChild,
+  type AfterViewInit,
+  Component,
+  type ElementRef,
+  input,
+  type OnChanges,
+  type OnDestroy,
+  output,
+  type SimpleChanges,
+  ViewChild,
+  ChangeDetectionStrategy
 } from "@angular/core";
 
 @Component({
@@ -18,6 +19,7 @@ import {
 		<!-- height/width possono essere passati come stringhe: '300px' o '50vh' o '100%' -->
 		<div #mapContainer class="leaflet-map" [style.height]="height()" [style.width]="width()"></div>
 	`,
+	changeDetection: ChangeDetectionStrategy.Eager,
 	styles: `
     :host { display: block; width: 100%; }
     .leaflet-map { height: 300px; width: 100%; border-radius: 0.5rem; overflow: hidden; }

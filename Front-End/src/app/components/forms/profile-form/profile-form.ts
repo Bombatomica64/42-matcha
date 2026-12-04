@@ -1,12 +1,12 @@
 import {
-	Component,
-	// ElementRef,
-	effect,
-	inject,
-	// input,
-	// output,
-	signal,
-	// ViewChild,
+  Component,
+  // ElementRef,
+  effect,
+  inject,
+  // input,
+  // output,
+  signal,
+  ChangeDetectionStrategy
 } from "@angular/core";
 import {
 	FormControl,
@@ -162,8 +162,8 @@ type ErrorResponse = components["schemas"]["ErrorResponse"];
         </p>
         <div class="field">
           <app-map
-            [lat]="profileService.profile().location?.latitude"
-            [lng]="profileService.profile().location?.longitude"
+            [lat]="$safeNavigationMigration(profileService.profile().location?.latitude)"
+            [lng]="$safeNavigationMigration(profileService.profile().location?.longitude)"
             (locationChange)="onLocationChange($event)"
             [height]="'150px'"
             [width]="'100%'"
@@ -180,6 +180,7 @@ type ErrorResponse = components["schemas"]["ErrorResponse"];
 
       </form>
   `,
+	changeDetection: ChangeDetectionStrategy.Eager,
 	styles: ``,
 })
 export class ProfileForm {

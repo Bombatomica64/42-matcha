@@ -1,11 +1,12 @@
 // Removed direct HttpClient usage; using HttpRequestService wrapper
 import { CommonModule } from "@angular/common";
 import {
-	Component,
-	computed,
-	inject,
-	type OnInit,
-	signal,
+  Component,
+  computed,
+  inject,
+  type OnInit,
+  signal,
+  ChangeDetectionStrategy
 } from "@angular/core";
 import { Router, RouterLink } from "@angular/router";
 import { firstValueFrom } from "rxjs";
@@ -57,6 +58,7 @@ interface ChatListItem {
 	}
 </div>
 `,
+	changeDetection: ChangeDetectionStrategy.Eager,
 	styles: `
 .chat-list-wrapper { padding: .5rem; display:flex; flex-direction:column; gap:.5rem; }
 .chat-list { display:flex; flex-direction:column; gap:.5rem; }
