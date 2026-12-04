@@ -56,6 +56,10 @@
 	--color-focus: #2f5ea8;
 	--shadow-sm: none;
 	--shadow-md: 0 12px 32px rgb(31 38 25 / 0.18);
+
+	/* Motion: arrivals decelerate; the brush starts slow, sweeps, and lifts off. */
+	--ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+	--ease-brush: cubic-bezier(0.55, 0.1, 0.35, 1);
 }
 
 @mixin dark-tokens {
@@ -453,6 +457,13 @@ a {
 	color: var(--color-text-muted);
 }
 
+/* A page or list waiting for its data: the brushing ensō, centred where the content will go. */
+app-brushing.loading {
+	display: flex;
+	justify-content: center;
+	padding: var(--space-6) var(--space-4);
+}
+
 /* Native dialog used for confirmations and pickers. */
 dialog {
 	inline-size: min(100% - 2rem, 28rem);
@@ -470,4 +481,41 @@ dialog {
 
 .leaflet-container {
 	font: inherit;
+}
+
+/*
+ * Page changes (router view transitions): only the page body cross-fades, settling up a few
+ * pixels; the header, bottom bar and footer stay still. Leaving is faster than arriving.
+ */
+main {
+	view-transition-name: page;
+}
+::view-transition-old(root),
+::view-transition-new(root),
+::view-transition-group(page) {
+	animation: none;
+}
+::view-transition-old(page) {
+	animation: page-leave 0.12s ease-in both;
+}
+::view-transition-new(page) {
+	animation: page-arrive 0.26s var(--ease-out) both;
+}
+@keyframes page-leave {
+	to {
+		opacity: 0;
+	}
+}
+@keyframes page-arrive {
+	from {
+		opacity: 0;
+		transform: translateY(0.375rem);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	::view-transition-group(*),
+	::view-transition-old(*),
+	::view-transition-new(*) {
+		animation: none !important;
+	}
 }

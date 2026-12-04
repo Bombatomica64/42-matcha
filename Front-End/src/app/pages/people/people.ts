@@ -4,6 +4,7 @@ import { RouterLink } from "@angular/router";
 import type { Paginated, UserSummary } from "../../../types/matcha";
 import { InView } from "../../components/browse/in-view";
 import { Pager } from "../../components/browse/pager";
+import { Brushing } from "../../components/ui/brushing";
 import { EmptyState, type EmptyMotif } from "../../components/ui/empty-state";
 import { Icon } from "../../components/ui/icon";
 import { Api } from "../../services/api";
@@ -57,7 +58,7 @@ const COPY: Record<
 /** /me/visitors and /me/likers: the route data picks the list. */
 @Component({
 	selector: "app-people",
-	imports: [RouterLink, DatePipe, EmptyState, Icon, InView],
+	imports: [RouterLink, DatePipe, EmptyState, Icon, InView, Brushing],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	template: `
 		<section class="page">
@@ -116,7 +117,7 @@ const COPY: Record<
 				</p>
 			}
 			@if (pager.loading()) {
-				<p class="muted empty" role="status">Loading…</p>
+				<app-brushing class="loading" />
 			} @else if (pager.hasMore() && !pager.error()) {
 				<div class="more" (appInView)="pager.next()">
 					<button type="button" class="btn" (click)="pager.next()">Load more</button>

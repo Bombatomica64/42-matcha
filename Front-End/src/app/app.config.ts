@@ -9,7 +9,12 @@ import {
 	withEventReplay,
 	withNoIncrementalHydration,
 } from "@angular/platform-browser";
-import { provideRouter, withComponentInputBinding, withInMemoryScrolling } from "@angular/router";
+import {
+	provideRouter,
+	withComponentInputBinding,
+	withInMemoryScrolling,
+	withViewTransitions,
+} from "@angular/router";
 import { routes } from "./app.routes";
 import { authInterceptor } from "./interceptors/auth-interceptor";
 
@@ -21,6 +26,8 @@ export const appConfig: ApplicationConfig = {
 			routes,
 			withComponentInputBinding(),
 			withInMemoryScrolling({ scrollPositionRestoration: "enabled", anchorScrolling: "enabled" }),
+			// Pages hand over with a short cross-fade; the header and bottom bar stay put.
+			withViewTransitions({ skipInitialTransition: true }),
 		),
 		provideClientHydration(withEventReplay(), withNoIncrementalHydration()),
 		provideHttpClient(withFetch(), withInterceptors([authInterceptor])),

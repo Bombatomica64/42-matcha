@@ -1,5 +1,13 @@
 import { DatePipe } from "@angular/common";
-import { ChangeDetectionStrategy, Component, ElementRef, inject, signal } from "@angular/core";
+import {
+	ChangeDetectionStrategy,
+	Component,
+	ElementRef,
+	effect,
+	inject,
+	signal,
+	untracked,
+} from "@angular/core";
 import { RouterLink } from "@angular/router";
 import type { AppNotification } from "../../../types/matcha";
 import { Api } from "../../services/api";
@@ -24,7 +32,9 @@ import { Icon } from "../ui/icon";
 			[attr.aria-label]="label()"
 			(click)="toggle()"
 		>
-			<app-icon name="bell" />
+			<span class="swing" [class.ringing]="ringing()" (animationend)="ringing.set(false)">
+				<app-icon name="bell" />
+			</span>
 			@if (notifications.unreadCount(); as count) {
 				<span class="badge count">{{ count > 99 ? "99+" : count }}</span>
 			}
@@ -90,6 +100,28 @@ import { Icon } from "../ui/icon";
 		.bell {
 			position: relative;
 		}
+		/* Swings from the bell's crown when something new arrives. */
+		.swing {
+			display: inline-grid;
+			transform-origin: 50% 8%;
+		}
+		.ringing {
+			animation: ring 0.9s var(--ease-out);
+		}
+		@keyframes ring {
+			15% {
+				transform: rotate(16deg);
+			}
+			35% {
+				transform: rotate(-12deg);
+			}
+			55% {
+				transform: rotate(7deg);
+			}
+			75% {
+				transform: rotate(-3deg);
+			}
+		}
 		.count {
 			position: absolute;
 			inset-block-start: 0;
@@ -107,6 +139,8 @@ import { Icon } from "../ui/icon";
 			border: 1px solid var(--color-border);
 			border-radius: var(--radius-md);
 			box-shadow: var(--shadow-md);
+			transform-origin: calc(100% - 1.25rem) 0;
+			animation: panel-open 0.2s var(--ease-out);
 
 			header {
 				position: sticky;
@@ -157,6 +191,25 @@ import { Icon } from "../ui/icon";
 				color: var(--color-text-muted);
 			}
 		}
+		@keyframes panel-open {
+			from {
+				opacity: 0;
+				transform: translateY(-0.25rem) scale(0.97);
+			}
+		}
+		@media (prefers-reduced-motion: reduce) {
+			.ringing {
+				animation: none;
+			}
+			.panel {
+				animation-name: fade-in;
+			}
+			@keyframes fade-in {
+				from {
+					opacity: 0;
+				}
+			}
+		}
 		@media (width < 40rem) {
 			.panel {
 				position: fixed;
@@ -172,6 +225,19 @@ export class NotificationBell {
 	private readonly api = inject(Api);
 	private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 	protected readonly open = signal(false);
+	/** True while the bell swings for a notification that just arrived. */
+	protected readonly ringing = signal(false);
+
+	constructor() {
+		// Ring whenever the unread count goes up: on a live notification, and once after sign-in
+		// when unread ones were waiting.
+		let previous: number | null = null;
+		effect(() => {
+			const count = this.notifications.unreadCount();
+			if (previous !== null && count > previous) untracked(() => this.ringing.set(true));
+			previous = count;
+		});
+	}
 
 	protected readonly describe = describeNotification;
 	protected readonly link = notificationLink;

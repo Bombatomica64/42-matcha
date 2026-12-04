@@ -1,5 +1,6 @@
 import { afterNextRender, Component, inject, signal } from "@angular/core";
 import { ActivatedRoute, Router } from "@angular/router";
+import { Brushing } from "../../components/ui/brushing";
 import { AuthService } from "../../services/auth";
 
 /**
@@ -9,12 +10,8 @@ import { AuthService } from "../../services/auth";
  */
 @Component({
 	selector: "app-oauth-callback",
-	template: `
-		<div class="oauth-cb" role="status" aria-live="polite">
-			<span class="oauth-cb__spinner" aria-hidden="true"></span>
-			<p>{{ message() }}</p>
-		</div>
-	`,
+	imports: [Brushing],
+	template: `<app-brushing class="oauth-cb" aria-live="polite" [label]="message()" />`,
 	styles: `
 		:host {
 			flex: 1;
@@ -23,30 +20,7 @@ import { AuthService } from "../../services/auth";
 			min-height: 50vh;
 		}
 		.oauth-cb {
-			display: grid;
-			justify-items: center;
-			gap: 1rem;
-		}
-		.oauth-cb p {
-			margin: 0;
-		}
-		.oauth-cb__spinner {
-			width: 2.25rem;
-			height: 2.25rem;
-			border-radius: 50%;
-			border: 3px solid color-mix(in srgb, var(--color-accent) 25%, transparent);
-			border-top-color: var(--color-accent);
-			animation: spin 0.8s linear infinite;
-		}
-		@keyframes spin {
-			to {
-				transform: rotate(1turn);
-			}
-		}
-		@media (prefers-reduced-motion: reduce) {
-			.oauth-cb__spinner {
-				animation-duration: 3s;
-			}
+			font-size: var(--font-size-lg);
 		}
 	`,
 })

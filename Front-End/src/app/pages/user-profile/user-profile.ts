@@ -17,6 +17,7 @@ import { Router, RouterLink } from "@angular/router";
 import { GENDERS, ORIENTATIONS, type UserWithRelation } from "../../../types/matcha";
 import { FieldErrors } from "../../components/forms/field-errors";
 import { ENSO_PATH } from "../../components/ui/brand";
+import { Brushing } from "../../components/ui/brushing";
 import { Icon } from "../../components/ui/icon";
 import { Api, apiErrorCode, apiErrorMessage, apiStatus } from "../../services/api";
 import { ChatService } from "../../services/chat";
@@ -31,12 +32,12 @@ type Action = "like" | "block" | "report" | "chat";
 /** Someone else's profile, with the like, block, report and chat actions. */
 @Component({
 	selector: "app-user-profile",
-	imports: [RouterLink, DecimalPipe, DatePipe, Icon, FormField, FormRoot, FieldErrors],
+	imports: [RouterLink, DecimalPipe, DatePipe, Icon, FormField, FormRoot, FieldErrors, Brushing],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	template: `
 		<div class="page">
 			@if (loading()) {
-				<p class="muted empty" role="status">Loading…</p>
+				<app-brushing class="loading" />
 			} @else if (loadError(); as error) {
 				<div class="card empty missing-profile">
 					<svg class="missing-enso" viewBox="0 0 100 100" aria-hidden="true" focusable="false">

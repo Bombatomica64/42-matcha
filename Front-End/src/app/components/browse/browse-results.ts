@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, input } from "@angular/core";
 import type { PublicUser } from "../../../types/matcha";
+import { Brushing } from "../ui/brushing";
 import { EmptyState } from "../ui/empty-state";
 import { InView } from "./in-view";
 import type { Pager } from "./pager";
@@ -8,7 +9,7 @@ import { UserCard } from "./user-card";
 /** Grid of profile cards that loads the next page when the end comes into view. */
 @Component({
 	selector: "app-browse-results",
-	imports: [EmptyState, UserCard, InView],
+	imports: [EmptyState, UserCard, InView, Brushing],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	template: `
 		@if (pager().total(); as total) {
@@ -30,7 +31,7 @@ import { UserCard } from "./user-card";
 			</p>
 		}
 		@if (pager().loading()) {
-			<p class="muted loading" role="status">Loading…</p>
+			<app-brushing class="loading" />
 		} @else if (pager().hasMore() && !pager().error()) {
 			<div class="more" (appInView)="pager().next()">
 				<button type="button" class="btn" (click)="pager().next()">Load more</button>
@@ -56,8 +57,7 @@ import { UserCard } from "./user-card";
 				gap: var(--space-2);
 			}
 		}
-		.more,
-		.loading {
+		.more {
 			display: flex;
 			justify-content: center;
 		}
