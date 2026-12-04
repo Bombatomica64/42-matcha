@@ -10,33 +10,40 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     networks:
       - traefik
-    expose:
-      - "3000"
+    ports:
+      - "3000:3000"
 
   frontend:
     build:
       context: ./Front-End
       dockerfile: Dockerfile
+    depends_on:
+      - backend
     networks:
       - traefik
-    expose:
-      - "80"
+    ports:
+      - "4200:4200"
 
+  # Production only: `docker compose --profile prod up -d`
   cloudflared:
+    profiles: ["prod"]
     image: cloudflare/cloudflared:latest
-    command: tunnel --no-autoupdate run --token "${CLOUDFLARE_TOKEN}" --protocol auto
+    command: tunnel --no-autoupdate run --token "${CLOUDFLARE_TOKEN:-}" --protocol auto
     env_file:
-      - .env
+      - path: .env
+        required: false
     depends_on:
       - traefik
     networks:
       - traefik
     restart: unless-stopped
 
-
   traefik:
+    profiles: ["prod"]
     build:
       context: ./Traefik
       dockerfile: Dockerfile
@@ -60,8 +67,6 @@ services:
       - traefik
     env_file:
       - ./Db/.env
-    ports:
-      - "5432:5432"
 
   redis:
     image: redis:8.2-alpine
@@ -70,8 +75,6 @@ services:
       - redis_data:/data
     networks:
       - traefik
-    ports:
-      - "6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s

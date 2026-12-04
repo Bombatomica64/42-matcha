@@ -34,3 +34,7 @@ yarn-error.log*
 /ssl
 *.crt
 *.key
+# Test artefacts
+Back-End/coverage/
+Back-End/tests/reports/
+Back-End/uploads/
