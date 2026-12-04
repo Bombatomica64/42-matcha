@@ -142,8 +142,10 @@ export class NotificationService {
 		}
 		this.recentList.update((list) => [n, ...list.filter((x) => x.id !== n.id)].slice(0, 20));
 		if (!n.read_at) {
+			// A notification can arrive twice (a refresh and the socket, or a replay after a reconnect).
+			const known = this.unreadList().some((x) => x.id === n.id);
 			this.unreadList.update((list) => [n, ...list.filter((x) => x.id !== n.id)]);
-			this.unreadTotal.update((c) => c + 1);
+			if (!known) this.unreadTotal.update((c) => c + 1);
 		}
 		this.toasts.show(describeNotification(n), notificationLink(n));
 	}

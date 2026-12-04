@@ -207,6 +207,14 @@ describe("NotificationService", () => {
 			expect(service.recent()).toHaveLength(1);
 		});
 
+		it("does not list the same notification twice when it is delivered twice", async () => {
+			const socket = await started();
+			socket.serverEmit("notification", note("1"));
+			socket.serverEmit("notification", note("1"));
+			expect(service.recent()).toHaveLength(1);
+			expect(service.unreadCount()).toBe(1);
+		});
+
 		it("reads a message at once when its sender's chat is open, with no toast", async () => {
 			const socket = await started();
 			service.setActiveChat("ann");
