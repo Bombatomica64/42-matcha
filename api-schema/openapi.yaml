@@ -60,6 +60,8 @@ paths:
     $ref: './schemas/user.yaml#/paths/userById'
   /users/{id}/like:
     $ref: './schemas/user.yaml#/paths/likeUser'
+  /users/{id}/pass:
+    $ref: './schemas/user.yaml#/paths/passUser'
   /users/{id}/block:
     $ref: './schemas/user.yaml#/paths/blockUser'
   /users/{id}/report:

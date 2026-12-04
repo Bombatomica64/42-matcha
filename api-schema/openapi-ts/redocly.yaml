@@ -1,0 +1,7 @@
+# openapi-typescript reads every API in the Redocly config it finds; this one lists only the
+# REST API (the main redocly.yaml also has the AsyncAPI document, which it cannot read).
+apis:
+  rest:
+    root: ../openapi.yaml
+    x-openapi-ts:
+      output: ../generated/typescript/api-nonextended.ts

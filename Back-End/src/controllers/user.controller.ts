@@ -154,6 +154,18 @@ export class UserController {
 		res.json(await this.userService.unlike(userId, targetId));
 	}
 
+	public async pass(req: Request, res: Response): Promise<void> {
+		const userId = requireUserId(res);
+		const targetId = parseUuidParam(req.params.id, "User");
+		res.json(await this.userService.pass(userId, targetId));
+	}
+
+	public async unpass(req: Request, res: Response): Promise<void> {
+		const userId = requireUserId(res);
+		const targetId = parseUuidParam(req.params.id, "User");
+		res.json(await this.userService.unpass(userId, targetId));
+	}
+
 	public async block(req: Request, res: Response): Promise<void> {
 		const userId = requireUserId(res);
 		const targetId = parseUuidParam(req.params.id, "User");

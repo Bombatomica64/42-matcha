@@ -97,6 +97,10 @@ export interface Hashtag {
 	name: string;
 }
 
+export interface PassResult {
+	passed: boolean;
+}
+
 export interface LikeResult {
 	liked: boolean;
 	connected: boolean;

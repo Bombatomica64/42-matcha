@@ -1,5 +1,5 @@
 import { UserController } from "@controllers/user.controller";
-import { interactionLimiter } from "@middleware/rate-limit.middleware";
+import { interactionLimiter, passLimiter } from "@middleware/rate-limit.middleware";
 import { UserService } from "@services/user.services";
 import type { Router } from "express";
 import { Router as createRouter } from "express";
@@ -23,6 +23,8 @@ const userRoutes = (): Router => {
 	router.get("/:id", controller.getUserById.bind(controller));
 	router.post("/:id/like", interactionLimiter, controller.like.bind(controller));
 	router.delete("/:id/like", interactionLimiter, controller.unlike.bind(controller));
+	router.post("/:id/pass", passLimiter, controller.pass.bind(controller));
+	router.delete("/:id/pass", passLimiter, controller.unpass.bind(controller));
 	router.post("/:id/block", interactionLimiter, controller.block.bind(controller));
 	router.delete("/:id/block", interactionLimiter, controller.unblock.bind(controller));
 	router.post("/:id/report", interactionLimiter, controller.report.bind(controller));
