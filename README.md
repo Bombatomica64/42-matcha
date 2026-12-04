@@ -5,7 +5,7 @@ A dating site built for the 42 school "Matcha" project. The subject is in [match
 | Part | Stack | Folder |
 |---|---|---|
 | API and realtime | Express 5, TypeScript, raw SQL via `pg`, Socket.IO, BullMQ on Redis | `Back-End/` |
-| Web client | Angular 20 (SSR), PrimeNG, Tailwind | `Front-End/` |
+| Web client | Angular 22 (SSR, Signal Forms), plain CSS | `Front-End/` |
 | Database | PostgreSQL 17 with PostGIS; schema in `init.sql` and `procedures.sql` | `Db/` |
 | API contract | OpenAPI and AsyncAPI specs, generated TypeScript types | `api-schema/` |
 

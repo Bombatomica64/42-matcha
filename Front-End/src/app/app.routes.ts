@@ -1,58 +1,74 @@
 import type { Routes } from "@angular/router";
 import { authGuard } from "./guards/auth-guard";
 import { guestGuard } from "./guards/guest-guard";
-import { Chat } from "./pages/chat/chat";
-import { Home } from "./pages/home/home";
-import { Landing } from "./pages/landing/landing";
-import { Login } from "./pages/login/login";
-import { Profile } from "./pages/profile/profile";
-import { Register } from "./pages/register/register";
-import { VerifyEmail } from "./pages/verify-email/verify-email";
-import { chatMessagesResolver } from "./resolvers/chat-messages.resolver";
 
 export const routes: Routes = [
+	{ path: "", pathMatch: "full", redirectTo: "discover" },
+
+	// Visitors
 	{
 		path: "login",
-		component: Login,
+		title: "Log in · Matcha",
 		canActivate: [guestGuard],
+		loadComponent: () => import("./pages/login/login").then((m) => m.Login),
 	},
 	{
 		path: "register",
-		component: Register,
+		title: "Sign up · Matcha",
 		canActivate: [guestGuard],
+		loadComponent: () => import("./pages/register/register").then((m) => m.Register),
 	},
 	{
-		path: "landing",
-		component: Landing,
+		path: "forgot-password",
+		title: "Forgot password · Matcha",
 		canActivate: [guestGuard],
+		loadComponent: () => import("./pages/forgot-password/forgot-password").then((m) => m.ForgotPassword),
+	},
+	{
+		path: "reset-password",
+		title: "New password · Matcha",
+		loadComponent: () => import("./pages/reset-password/reset-password").then((m) => m.ResetPassword),
 	},
 	{
 		path: "auth/verifyEmail",
-		component: VerifyEmail,
+		title: "Email confirmation · Matcha",
+		loadComponent: () => import("./pages/verify-email/verify-email").then((m) => m.VerifyEmail),
 	},
+
+	// Signed-in users
 	{
-		path: "home",
-		component: Home,
+		path: "discover",
+		title: "Discover · Matcha",
 		canActivate: [authGuard],
+		loadComponent: () => import("./pages/discover/discover").then((m) => m.Discover),
 	},
 	{
-		path: "home/chat/:id",
-		component: Chat,
+		path: "search",
+		title: "Search · Matcha",
 		canActivate: [authGuard],
-		resolve: { chatPrefetch: chatMessagesResolver },
+		loadComponent: () => import("./pages/search/search").then((m) => m.Search),
 	},
 	{
-		path: "home/profile",
-		component: Profile,
+		path: "profile",
+		title: "Your profile · Matcha",
 		canActivate: [authGuard],
+		loadComponent: () => import("./pages/profile/profile").then((m) => m.Profile),
 	},
 	{
-		path: "",
-		redirectTo: "/login",
-		pathMatch: "full",
+		path: "chat",
+		title: "Chat · Matcha",
+		canActivate: [authGuard],
+		loadComponent: () => import("./pages/chat/chat").then((m) => m.Chat),
+		children: [
+			{ path: "", loadComponent: () => import("./pages/chat/chat-empty").then((m) => m.ChatEmpty) },
+			{ path: ":id", loadComponent: () => import("./pages/chat/chat-room").then((m) => m.ChatRoom) },
+		],
 	},
-	{
-		path: "**",
-		redirectTo: "/login",
-	},
+
+	// Old paths
+	{ path: "home", redirectTo: "discover" },
+	{ path: "home/profile", redirectTo: "profile" },
+	{ path: "home/chat/:id", redirectTo: "chat/:id" },
+
+	{ path: "**", redirectTo: "discover" },
 ];

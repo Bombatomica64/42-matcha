@@ -1,117 +1,316 @@
-import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
-import { GetUserProfile } from '../../services/user/get-user-profile';
-import { ProfileForm } from '../../components/forms/profile-form/profile-form';
-import { FormsModule } from '@angular/forms';
+import { DecimalPipe } from "@angular/common";
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from "@angular/core";
+import { type FieldTree, form, FormField, FormRoot, maxLength, pattern, required, validate } from "@angular/forms/signals";
+import { GENDERS, type Gender, type GeoPoint, ORIENTATIONS, type SelfUser, type SexualOrientation } from "../../../types/matcha";
+import { FieldErrors } from "../../components/forms/field-errors";
+import { BIO_MAX, birthDateProblem, EMAIL_PATTERN, MIN_AGE, NAME_MAX, yearsAgo } from "../../components/forms/rules";
+import { MapComponent } from "../../components/map/map";
+import { PhotoManager } from "../../components/photo-manager/photo-manager";
+import { TagEditor } from "../../components/tag-editor/tag-editor";
+import { Icon } from "../../components/ui/icon";
+import { Api, apiErrorMessage } from "../../services/api";
+import { Geolocation } from "../../services/geolocation";
+import { ProfileService } from "../../services/profile";
+import { ToastService } from "../../services/toast";
 
-import { CardModule } from 'primeng/card';
-import { ButtonModule } from 'primeng/button';
-import { BadgeModule } from 'primeng/badge';
-import { OverlayBadgeModule } from 'primeng/overlaybadge';
-import { RatingModule } from 'primeng/rating';
+export interface ProfileModel {
+	first_name: string;
+	last_name: string;
+	email: string;
+	bio: string;
+	gender: Gender | "";
+	sexual_orientation: SexualOrientation | "";
+	birth_date: string;
+}
 
+function toModel(me: SelfUser): ProfileModel {
+	return {
+		first_name: me.first_name ?? "",
+		last_name: me.last_name ?? "",
+		email: me.email ?? "",
+		bio: me.bio ?? "",
+		gender: me.gender ?? "",
+		sexual_orientation: me.sexual_orientation ?? "",
+		birth_date: (me.birth_date ?? "").slice(0, 10),
+	};
+}
 
-import { adultValidator } from '../../components/forms/register-form/register-form';
-import { SelectModule } from 'primeng/select';
-import { components } from '../../../types/api';
-import { HttpEndpoint, HttpMethod, HttpRequestService } from '../../services/http-request';
-import { Card } from "../../components/card/card";
-import { UserImages } from "../../components/user-images/user-images";
-
-
-type User = components['schemas']['User'];
-// type SexualOrientation = User['sexual_orientation'];
-// type Gender = User['gender'];
-type PhotoResponse = components['schemas']['PhotoResponse'];//post
-type GetPhotoResponse = components['schemas']['PhotoListResponse'];//get
-type ErrorResponse = components['schemas']['ErrorResponse'];
-
-// type ErrorResponse = components['schemas']['ErrorResponse'];
+function serverField(f: FieldTree<ProfileModel>, message: string): FieldTree<string> | null {
+	const m = message.toLowerCase();
+	if (m.includes("email")) return f.email;
+	if (m.includes("first name")) return f.first_name;
+	if (m.includes("last name")) return f.last_name;
+	if (m.includes("bio")) return f.bio;
+	if (m.includes("birth") || m.includes("18")) return f.birth_date;
+	return null;
+}
 
 @Component({
-  selector: 'app-profile',
-  imports: [
-    CardModule,
-    ButtonModule,
-    SelectModule,
-    BadgeModule,
-    OverlayBadgeModule,
-    Card,
-    ProfileForm,
-    RatingModule,
-    FormsModule,
-    UserImages,
-],
-  template: `
-    <div style="padding: 1rem;">
-      <app-card [user]="profileService.profile()"/>
-      <app-user-images [images]="profileService.profile().photos" />
-    </div>
+	selector: "app-profile",
+	imports: [FormField, FormRoot, FieldErrors, MapComponent, PhotoManager, TagEditor, Icon, DecimalPipe],
+	changeDetection: ChangeDetectionStrategy.OnPush,
+	template: `
+		<div class="page">
+			@if (me(); as me) {
+				<header class="summary card">
+					@if (mainPhoto(); as src) {
+						<img class="avatar" [src]="src" alt="Your profile picture" width="96" height="96" />
+					} @else {
+						<span class="avatar placeholder"><app-icon name="user" [size]="40" /></span>
+					}
+					<div>
+						<h1>{{ me.first_name }} {{ me.last_name }}</h1>
+						<p class="muted">&#64;{{ me.name }}@if (me.age) { · {{ me.age }} years old }</p>
+						<p class="stats">
+							<span class="chip"><app-icon name="star" [size]="14" /> Fame {{ me.fame_rating | number: "1.1-1" }} / 5</span>
+							<span class="chip"><app-icon name="eye" [size]="14" /> {{ me.views }} views</span>
+							<span class="chip"><app-icon name="heart" [size]="14" /> {{ me.likes_received }} likes</span>
+						</p>
+					</div>
+				</header>
+			}
 
-    <div style="display: flex; flex-direction: column; padding: 1rem;">
-      <p>{{ profileService.profile().name }}</p>
-      <br />
+			<section class="card" aria-labelledby="photos-title">
+				<h2 id="photos-title">Photos</h2>
+				<app-photo-manager />
+			</section>
 
-      <app-profile-form />
-    </div>
+			<section class="card" aria-labelledby="details-title">
+				<h2 id="details-title">About you</h2>
+				<form class="form" [formRoot]="profileForm" novalidate>
+					@if (error()) {
+						<p class="alert error" role="alert">{{ error() }}</p>
+					}
+					<div class="form-row">
+						<div class="field">
+							<label for="first_name">First name</label>
+							<input id="first_name" autocomplete="given-name" [formField]="profileForm.first_name" />
+							<app-field-errors [field]="profileForm.first_name" />
+						</div>
+						<div class="field">
+							<label for="last_name">Last name</label>
+							<input id="last_name" autocomplete="family-name" [formField]="profileForm.last_name" />
+							<app-field-errors [field]="profileForm.last_name" />
+						</div>
+					</div>
+					<div class="form-row">
+						<div class="field">
+							<label for="email">Email</label>
+							<input id="email" type="email" autocomplete="email" [formField]="profileForm.email" />
+							<app-field-errors [field]="profileForm.email" />
+						</div>
+						<div class="field">
+							<label for="birth_date">Birth date</label>
+							<input id="birth_date" type="date" [max]="maxBirthDate" [formField]="profileForm.birth_date" />
+							<app-field-errors [field]="profileForm.birth_date" />
+						</div>
+					</div>
+					<fieldset class="choice-group">
+						<legend>Gender</legend>
+						@for (g of genders; track g.value) {
+							<label><input type="radio" [value]="g.value" [formField]="profileForm.gender" /> {{ g.label }}</label>
+						}
+					</fieldset>
+					<app-field-errors [field]="profileForm.gender" />
+					<fieldset class="choice-group">
+						<legend>Interested in</legend>
+						@for (o of orientations; track o.value) {
+							<label>
+								<input type="radio" [value]="o.value" [formField]="profileForm.sexual_orientation" />
+								{{ o.label }}
+							</label>
+						}
+					</fieldset>
+					<app-field-errors [field]="profileForm.sexual_orientation" />
+					<div class="field">
+						<label for="bio">Biography</label>
+						<textarea id="bio" rows="5" [formField]="profileForm.bio"></textarea>
+						<span class="hint">{{ profileForm.bio().value().length }} / {{ bioMax }}</span>
+						<app-field-errors [field]="profileForm.bio" />
+					</div>
+					<div class="actions">
+						<button type="submit" class="btn primary" [disabled]="profileForm().submitting() || !profileForm().dirty()">
+							{{ profileForm().submitting() ? "Saving…" : "Save changes" }}
+						</button>
+						<button type="button" class="btn ghost" [disabled]="!profileForm().dirty()" (click)="resetForm()">Cancel</button>
+					</div>
+				</form>
+			</section>
 
-    <div style="padding: 1rem;">
-      <p>Hashtags: {{ profileService.profile().hashtags }}</p>
-      <p>Photos: {{ profileService.profile().photos }}</p>
+			<section class="card" aria-labelledby="tags-title">
+				<h2 id="tags-title">Interests</h2>
+				<app-tag-editor />
+			</section>
 
-      <!-- <p>Online Status: {{ profileService.profile()?.online_status }}</p> -->
-      <div style="display: flex; align-items: center; gap: 0.5rem;">
-        <span>Fame Rating:</span>
-        <p-rating [ngModel]="profileService.profile().fame_rating" [readonly]="true" style="pointer-events: none;" />
-      </div>
-      <div style="display: flex; align-items: center; gap: 0.5rem;">
-        <span>Likes Received:</span>
-        <p-button [rounded]="true" size="small" label="{{profileService.profile().likes_received}}" icon="pi pi-thumbs-up" severity="success" iconPos="right"/>
-      </div>
-      <div style="display: flex; align-items: center; gap: 0.5rem;">
-        <span>Views:</span>
-        <p-button [rounded]="true" size="small" label="{{profileService.profile().views}}" icon="pi pi-eye" severity="info" iconPos="right"/>
-      </div>
-      <div style="display: flex; align-items: center; gap: 0.5rem;">
-        <span>Matches:</span>
-        <p-button [rounded]="true" size="small" label="{{profileService.profile().matches}}" icon="pi pi-heart" severity="warn" iconPos="right"/>
-      </div>
-
-      <p-button label="Change Password" icon="pi pi-lock" severity="secondary"></p-button>
-    </div>
-  `,
-  changeDetection: ChangeDetectionStrategy.Eager,
-  styles: `
-    :host {
-      display: flex;
-      flex-direction: row;
-      height: 100%;
-      gap: 1rem;
-    }
-    :host > div:first-child {
-      align-self: center; /* Centers the first child vertically */
-      /* Other styles for the first div */
-    }
-    :host > div:last-child {
-      /* Styles for the second div - it will stay at the top due to align-items: flex-start on the parent */
-    }
-  `,
+			<section class="card" aria-labelledby="location-title">
+				<h2 id="location-title">Location</h2>
+				<p class="muted">
+					@if (me()?.location_manual) {
+						You set your position by hand.
+					} @else {
+						Your position comes from your device or, without it, from your connection.
+					}
+					Click the map or drag the marker to move it.
+				</p>
+				<app-map [point]="location()" height="20rem" (pointChange)="location.set($event)" />
+				<div class="actions">
+					<button type="button" class="btn primary" [disabled]="!locationChanged() || savingLocation()" (click)="saveLocation()">
+						Save location
+					</button>
+					<button type="button" class="btn" [disabled]="savingLocation()" (click)="useGps()">
+						<app-icon name="gps" [size]="16" /> Use my current position
+					</button>
+				</div>
+			</section>
+		</div>
+	`,
+	styles: `
+		.summary {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: var(--space-4);
+			--avatar-size: 6rem;
+		}
+		.placeholder {
+			display: grid;
+			place-items: center;
+			color: var(--color-text-muted);
+		}
+		.stats {
+			display: flex;
+			flex-wrap: wrap;
+			gap: var(--space-2);
+			margin-block-start: var(--space-2);
+		}
+		section.card {
+			display: grid;
+			gap: var(--space-4);
+		}
+		.actions {
+			display: flex;
+			flex-wrap: wrap;
+			gap: var(--space-2);
+		}
+	`,
 })
 export class Profile {
-  profileService = inject(GetUserProfile);
+	private readonly profile = inject(ProfileService);
+	private readonly api = inject(Api);
+	private readonly geo = inject(Geolocation);
+	private readonly toasts = inject(ToastService);
 
-//  httpEndpoint: HttpEndpoint = "/photos"
-//  httpMethod: HttpMethod = "POST"
-//
-//  constructor() {
-//	  this.auth.requestParams("", this.httpEndpoint, this.httpMethod).subscribe({
-//      next: (response: GetPhotoResponse) => {
-//        console.log('photo success:', response);
-//      },
-//      error: (error: ErrorResponse) => {
-//        console.error('photo error:', error);
-//      }
-//    });
-//	}
-//
-//  auth = inject(HttpRequestService)
+	protected readonly genders = GENDERS;
+	protected readonly orientations = ORIENTATIONS;
+	protected readonly bioMax = BIO_MAX;
+	protected readonly maxBirthDate = yearsAgo(MIN_AGE);
+
+	protected readonly me = this.profile.profile;
+	protected readonly mainPhoto = computed(() => this.api.mediaUrl(this.me()?.main_photo_url));
+	protected readonly error = signal<string | null>(null);
+
+	protected readonly location = signal<GeoPoint | null>(null);
+	protected readonly savingLocation = signal(false);
+	protected readonly locationChanged = computed(() => {
+		const picked = this.location();
+		const saved = this.me()?.location;
+		return !!picked && (picked.latitude !== saved?.latitude || picked.longitude !== saved?.longitude);
+	});
+
+	private readonly model = signal<ProfileModel>({
+		first_name: "",
+		last_name: "",
+		email: "",
+		bio: "",
+		gender: "",
+		sexual_orientation: "",
+		birth_date: "",
+	});
+
+	protected readonly profileForm = form(
+		this.model,
+		(p) => {
+			required(p.first_name, { message: "Enter your first name." });
+			maxLength(p.first_name, NAME_MAX, { message: `At most ${NAME_MAX} characters.` });
+			required(p.last_name, { message: "Enter your last name." });
+			maxLength(p.last_name, NAME_MAX, { message: `At most ${NAME_MAX} characters.` });
+			required(p.email, { message: "Enter your email address." });
+			pattern(p.email, EMAIL_PATTERN, { message: "Enter a valid email address." });
+			required(p.birth_date, { message: "Enter your birth date." });
+			validate(p.birth_date, ({ value }) => {
+				const problem = birthDateProblem(value());
+				return problem ? { kind: "birthDate", message: problem } : undefined;
+			});
+			required(p.gender, { message: "Choose your gender." });
+			required(p.sexual_orientation, { message: "Choose who you are interested in." });
+			required(p.bio, { message: "Write a few words about yourself." });
+			maxLength(p.bio, BIO_MAX, { message: `At most ${BIO_MAX} characters.` });
+		},
+		{
+			submission: {
+				action: async (f) => {
+					this.error.set(null);
+					const v = f().value();
+					if (v.gender === "" || v.sexual_orientation === "") return undefined;
+					try {
+						await this.profile.update({
+							first_name: v.first_name.trim(),
+							last_name: v.last_name.trim(),
+							email: v.email.trim(),
+							bio: v.bio.trim(),
+							gender: v.gender,
+							sexual_orientation: v.sexual_orientation,
+							birth_date: v.birth_date,
+						});
+						this.toasts.success("Profile saved.");
+						return undefined;
+					} catch (err) {
+						const message = apiErrorMessage(err, "Your profile could not be saved.");
+						const field = serverField(f, message);
+						if (field) return { kind: "server", message, fieldTree: field };
+						this.error.set(message);
+						return undefined;
+					}
+				},
+			},
+		},
+	);
+
+	constructor() {
+		// Fill the form from the profile whenever it (re)loads, unless the user is editing.
+		effect(() => {
+			const me = this.me();
+			if (!me) return;
+			untracked(() => {
+				if (!this.profileForm().dirty()) this.resetForm();
+				this.location.set(me.location);
+			});
+		});
+	}
+
+	protected resetForm(): void {
+		const me = this.me();
+		if (me) this.profileForm().reset(toModel(me));
+		this.error.set(null);
+	}
+
+	protected async useGps(): Promise<void> {
+		const point = await this.geo.current();
+		if (point) this.location.set(point);
+		else this.toasts.error("Your position is not available. Pick it on the map instead.");
+	}
+
+	protected async saveLocation(): Promise<void> {
+		const point = this.location();
+		if (!point) return;
+		this.savingLocation.set(true);
+		try {
+			await this.profile.update({ location: point });
+			this.toasts.success("Location saved.");
+		} catch (err) {
+			this.toasts.error(apiErrorMessage(err));
+		} finally {
+			this.savingLocation.set(false);
+		}
+	}
 }

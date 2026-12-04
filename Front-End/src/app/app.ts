@@ -1,141 +1,76 @@
-import { NgOptimizedImage } from "@angular/common";
-import { Component, computed, inject, signal, effect, ChangeDetectionStrategy } from "@angular/core";
-import { Router, RouterLink, RouterOutlet } from "@angular/router";
-import { ButtonModule } from "primeng/button";
-import { ToolbarModule } from "primeng/toolbar";
-import { ChatList } from "./components/chat-list/chat-list";
-import { MainSidebar } from "./components/sidebars/mainsidebar/main-sidebar";
-import { TokenStore } from "./services/token-store";
+import { isPlatformBrowser } from "@angular/common";
+import { ChangeDetectionStrategy, Component, effect, inject, PLATFORM_ID } from "@angular/core";
+import { RouterOutlet } from "@angular/router";
+import { SiteFooter } from "./components/shell/site-footer";
+import { SiteHeader } from "./components/shell/site-header";
+import { Toasts } from "./components/shell/toasts";
 import { NotificationService } from "./services/notification";
-import { NotificationDisplay } from "./components/notification-display/notification-display";
+import { ProfileService } from "./services/profile";
+import { TokenStore } from "./services/token-store";
 
 @Component({
 	selector: "app-root",
-	imports: [
-    RouterOutlet,
-    MainSidebar,
-    ButtonModule,
-    RouterLink,
-    ToolbarModule,
-    NgOptimizedImage,
-    ChatList,
-    NotificationDisplay
-],
+	imports: [RouterOutlet, SiteHeader, SiteFooter, Toasts],
+	changeDetection: ChangeDetectionStrategy.OnPush,
 	template: `
-  <div class="app-sidebar">
-      @if (!isLoggedIn()) {
-		<div class="flex items-center">
-			<img ngSrc="images/logoConNome_noBackground.png" class="logoImg"
-                 alt="Logo"
-                 width="150"
-                 height="150"
-                 style="margin-bottom: 1rem"
-                 priority />
-			<!--p-button label="Files" text plain /-->
-			<!--p-button label="Edit" text plain /-->
-			<!--p-button label="View" text plain /-->
-		</div>
-	  }
-      @if (isLoggedIn()) {
-        <app-main-sidebar />
-      }
-    </div>
-  <div class="router-frame">
-      <router-outlet ></router-outlet>
-    </div>
-    @if (isLoggedIn()) {
-      <app-chat-list />
-      <app-notification-display />
-    } @else {
-		<div class="right-sidebar">
-		<p-toolbar [style]="{ 'border-radius': '3rem', 'padding': '0rem', }">
-			<ng-template #center>
-				<div class="flex items-center gap-2">
-					<button pButton
-							class="nav-register-btn"
-							[routerLink]="targetRoute"
-							[label]="routeLabel"
-							severity="secondary">
-					</button>
-				</div>
-			</ng-template>
-		</p-toolbar>
-      </div>
-    }
-  `,
-	changeDetection: ChangeDetectionStrategy.Eager,
+		<a class="skip-link" href="#main">Skip to content</a>
+		<!-- The session exists only in the browser, so the header is rendered there. -->
+		<app-site-header ngSkipHydration />
+		<main id="main" [class.signed-in]="tokens.isLoggedIn()">
+			<router-outlet />
+		</main>
+		<app-site-footer />
+		<app-toasts />
+	`,
 	styles: `
-    app-main-sidebar {
-      //height: 100%;
-      display: flex;
-	  flex-grow: 1;
-    }
-    :host {
-      display: flex;
-      flex-direction: row;
-      align-items: center;
-      height: 100%;
-      width: 100%;
-      padding: 1rem;
-      gap: 1rem;
-    }
-    .router-frame {
-      height: 100%;
-      width: 100%;
-      //border: 1px solid var(--p-menu-border-color, #464646ff); //TODO capire perche' va in fallback quando isLoggedIn = false
-      border-radius: 8px;
-	  background-color: rgba(255, 255, 255, 0.04);
-      backdrop-filter: blur(0.2rem);
-    }
-    .app-sidebar {
-      display: flex;
-      flex-direction: column;
-      height: 100%;
-	  width: 300px;
-    }
-	.right-sidebar {
-      width: 300px;
-    height: 100%;
-    display: flex;
-    align-content: flex-start;
-    justify-content: flex-end;
-    align-items: flex-start;
-    }
-	.nav-register-btn {
-        height: 66px;
-        width: 120px;
-        border-radius: 3rem;
-    }
-  `,
+		:host {
+			display: grid;
+			grid-template-rows: auto 1fr auto;
+			min-block-size: 100dvh;
+		}
+		main {
+			inline-size: 100%;
+			min-inline-size: 0;
+			padding: var(--space-5) var(--space-4);
+		}
+		@media (width < 48rem) {
+			main {
+				padding-block: var(--space-4);
+			}
+			:host:has(main.signed-in) app-site-footer {
+				margin-block-end: var(--bottom-nav-height);
+			}
+		}
+		.skip-link {
+			position: absolute;
+			inset-inline-start: var(--space-2);
+			inset-block-start: -3rem;
+			z-index: 1000;
+			padding: var(--space-2) var(--space-3);
+			background: var(--color-surface);
+
+			&:focus {
+				inset-block-start: var(--space-2);
+			}
+		}
+	`,
 })
 export class App {
-	private router = inject(Router);
-	private tokenStore = inject(TokenStore);
-	private notificationService = inject(NotificationService);
-	protected readonly title = signal("Front-End");
-  isLoggedIn = computed(() => !!this.tokenStore.userId);
+	protected readonly tokens = inject(TokenStore);
+	private readonly notifications = inject(NotificationService);
+	private readonly profile = inject(ProfileService);
+
 	constructor() {
-		// Auto-subscribe to notifications when user logs in
+		const browser = isPlatformBrowser(inject(PLATFORM_ID));
 		effect(() => {
-			if (this.tokenStore.userId) {
-				console.log('[App] User logged in, subscribing to notifications');
-				this.notificationService.subscribe();
+			if (!browser) return;
+			if (this.tokens.isLoggedIn()) {
+				this.notifications.start();
+				this.profile.load().catch(() => undefined);
 			} else {
-				console.log('[App] User logged out, unsubscribing from notifications');
-				this.notificationService.unsubscribe();
+				this.notifications.stop();
+				this.profile.clear();
 			}
 		});
-	}
-
-	private get isRegister() {
-		return this.router.url === "/register" || this.router.url === "/landing";
-	}
-
-	get targetRoute() {
-		return this.isRegister ? "/login" : "/register";
-	}
-
-	get routeLabel() {
-		return this.isRegister ? "Login" : "Register";
 	}
 }

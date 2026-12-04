@@ -1,56 +1,87 @@
-import { Component, inject, ChangeDetectionStrategy } from "@angular/core";
-import { Router } from "@angular/router";
-import type { components } from "../../../types/api"; // Adjust the path as necessary
-import { LoginForm } from "../../components/forms/login-form/login-form";
-import { TokenStore } from "../../services/token-store";
+import { ChangeDetectionStrategy, Component, inject, signal } from "@angular/core";
+import { form, FormField, FormRoot, required } from "@angular/forms/signals";
+import { Router, RouterLink } from "@angular/router";
+import { FieldErrors } from "../../components/forms/field-errors";
+import { apiErrorMessage } from "../../services/api";
+import { AuthService } from "../../services/auth";
 
-type LoginResponse = components["schemas"]["LoginResponse"];
-type ErrorResponse = components["schemas"]["ErrorResponse"];
+interface LoginModel {
+	login: string;
+	password: string;
+}
+
 @Component({
 	selector: "app-login",
-	imports: [LoginForm],
+	imports: [FormField, FormRoot, FieldErrors, RouterLink],
+	changeDetection: ChangeDetectionStrategy.OnPush,
 	template: `
-  <div class="login-container">
-    <p>Login</p>
-    <app-login-form
-      (loginSuccess)="onLoginSuccess($event)"
-      (loginError)="onLoginError($event)">
-    ></app-login-form>
-  </div>
-  `,
-	changeDetection: ChangeDetectionStrategy.Eager,
+		<section class="page-narrow card">
+			<h1>Log in</h1>
+			<form class="form" [formRoot]="loginForm" novalidate>
+				@if (error()) {
+					<p class="alert error" role="alert">{{ error() }}</p>
+				}
+				<div class="field">
+					<label for="login">Username or email</label>
+					<input id="login" autocomplete="username" [formField]="loginForm.login" />
+					<app-field-errors [field]="loginForm.login" />
+				</div>
+				<div class="field">
+					<label for="password">Password</label>
+					<input id="password" type="password" autocomplete="current-password" [formField]="loginForm.password" />
+					<app-field-errors [field]="loginForm.password" />
+				</div>
+				<button type="submit" class="btn primary block" [disabled]="loginForm().submitting()">
+					{{ loginForm().submitting() ? "Logging in…" : "Log in" }}
+				</button>
+				<p class="links">
+					<a routerLink="/forgot-password">Forgot password?</a>
+					<span>New here? <a routerLink="/register">Create an account</a></span>
+				</p>
+			</form>
+		</section>
+	`,
 	styles: `
-  :host {
-      flex: 1;
-      display: flex;
-      min-height: 0;
-  }
-  .login-container {
-      width: 100%;
-      max-width: 400px;
-      display: flex;
-      flex-direction: column;
-      margin: auto; /* centra verticalmente e orizzontalmente nello spazio restante */
-      padding: 0 1rem 5rem 1rem;
-  }
-  p {
-      font-size: 2rem;
-      margin: 0 0 1rem;
-      text-align: center;
-  }
-  `,
+		h1 {
+			margin-block-end: var(--space-4);
+		}
+		.links {
+			display: flex;
+			flex-wrap: wrap;
+			justify-content: space-between;
+			gap: var(--space-2);
+			font-size: var(--font-size-sm);
+		}
+	`,
 })
 export class Login {
-	private router = inject(Router);
-	private tkn = inject(TokenStore);
+	private readonly auth = inject(AuthService);
+	private readonly router = inject(Router);
 
-	onLoginSuccess(response: LoginResponse) {
-		console.log("Login successful:", response);
-		this.tkn.setTokens(response.token);
-		this.router.navigate(["/home"]);
-	}
-	onLoginError(error: ErrorResponse) {
-		console.error("Login failed:", error);
-		throw new Error(`Login failed MARCO METTI UN POP UP QUI: ${error.message}`);
-	}
+	protected readonly error = signal<string | null>(null);
+	private readonly model = signal<LoginModel>({ login: "", password: "" });
+
+	protected readonly loginForm = form(
+		this.model,
+		(p) => {
+			required(p.login, { message: "Enter your username or email." });
+			required(p.password, { message: "Enter your password." });
+		},
+		{
+			submission: {
+				action: async (f) => {
+					this.error.set(null);
+					const { login, password } = f().value();
+					try {
+						await this.auth.login(login.trim(), password);
+						await this.router.navigateByUrl("/discover");
+						return undefined;
+					} catch (err) {
+						this.error.set(apiErrorMessage(err, "Invalid credentials."));
+						return undefined;
+					}
+				},
+			},
+		},
+	);
 }
