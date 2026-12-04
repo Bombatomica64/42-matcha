@@ -1,6 +1,7 @@
 import { DatePipe } from "@angular/common";
 import { Component, computed, inject, type OnInit, signal } from "@angular/core";
 import { RouterLink } from "@angular/router";
+import { Brushing } from "../../components/ui/brushing";
 import { EmptyState, type EmptyMotif } from "../../components/ui/empty-state";
 import { Api, apiErrorMessage } from "../../services/api";
 import {
@@ -11,6 +12,7 @@ import {
 	DatesApi,
 } from "../../services/dates-api";
 import { buildIcs, downloadIcs } from "../../utils/ics";
+import { relativeDateHint } from "../../utils/relative-date";
 
 const DATE_DURATION_MINUTES = 120;
 
@@ -25,7 +27,7 @@ interface Tab {
 
 @Component({
 	selector: "app-dates",
-	imports: [DatePipe, EmptyState, RouterLink],
+	imports: [Brushing, DatePipe, EmptyState, RouterLink],
 	templateUrl: "./dates.html",
 	styleUrl: "./dates.scss",
 })
@@ -162,6 +164,11 @@ export class Dates implements OnInit {
 			description: date.note ?? undefined,
 		});
 		downloadIcs(`date-with-${partner.name}`, ics);
+	}
+
+	countdown(date: DateProposal): string | null {
+		if (date.status === "declined" || date.status === "cancelled") return null;
+		return relativeDateHint(date.starts_at);
 	}
 
 	statusLabel(date: DateProposal): string {
