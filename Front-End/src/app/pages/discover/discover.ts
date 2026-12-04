@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from "@angular/core";
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from "@angular/core";
 import { RouterLink } from "@angular/router";
 import type { PublicUser } from "../../../types/matcha";
 import { BrowseFilters } from "../../components/browse/browse-filters";
@@ -8,6 +8,7 @@ import { Pager } from "../../components/browse/pager";
 import { SwipeDeck } from "../../components/browse/swipe-deck";
 import { SwipeQueue } from "../../components/browse/swipe-queue";
 import { Icon } from "../../components/ui/icon";
+import { timeGreeting } from "../../services/greeting";
 import { ProfileService } from "../../services/profile";
 import { UsersService } from "../../services/users";
 
@@ -35,7 +36,10 @@ function savedView(): DiscoverView {
 	template: `
 		<section class="page">
 			<header class="page-header">
-				<h1>Discover</h1>
+				<div class="heading">
+					<p class="greeting muted">{{ greeting() }}</p>
+					<h1>Discover</h1>
+				</div>
 				<div class="view-switch" role="group" aria-label="Show suggestions as">
 					<button
 						type="button"
@@ -58,9 +62,9 @@ function savedView(): DiscoverView {
 				</div>
 			</header>
 			@if (profile.missing().length) {
-				<p class="alert info">
-					Complete <a routerLink="/profile">your profile</a> to get better suggestions: add
-					{{ profile.missing().join(", ") }}.
+				<p class="nudge">
+					Your profile is almost ready — add {{ profile.missing().join(", ") }} on
+					<a routerLink="/profile">your profile</a> for closer suggestions.
 				</p>
 			}
 			<app-browse-filters (applied)="apply($event)" />
@@ -69,12 +73,27 @@ function savedView(): DiscoverView {
 			} @else {
 				<app-browse-results
 					[pager]="pager"
-					emptyText="No suggestions with these filters. Try widening them."
+					emptyText="No one matches these filters right now. Try loosening a range or checking back later."
 				/>
 			}
 		</section>
 	`,
 	styles: `
+		.heading {
+			display: grid;
+			gap: var(--space-1);
+		}
+		.greeting {
+			font-size: var(--font-size-sm);
+		}
+		.nudge {
+			padding: var(--space-3) var(--space-4);
+			border: 1px solid var(--color-border);
+			border-inline-start: 4px solid var(--color-accent);
+			border-radius: var(--radius-sm);
+			background: var(--color-surface);
+			font-size: var(--font-size-sm);
+		}
 		.view-switch {
 			display: flex;
 			gap: var(--space-1);
@@ -87,6 +106,7 @@ export class Discover {
 	private criteria: BrowseCriteria = { ...EMPTY_CRITERIA };
 
 	protected readonly view = signal<DiscoverView>(savedView());
+	protected readonly greeting = computed(() => timeGreeting(this.profile.profile()?.first_name));
 
 	private readonly fetch = (page: number) =>
 		this.users.discover(buildBrowseQuery(this.criteria, page, PAGE_SIZE));
