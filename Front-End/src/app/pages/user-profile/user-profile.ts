@@ -15,17 +15,20 @@ import {
 import { form, FormField, FormRoot, maxLength } from "@angular/forms/signals";
 import { Router, RouterLink } from "@angular/router";
 import { GENDERS, ORIENTATIONS, type UserWithRelation } from "../../../types/matcha";
+import { fameMarks, orderTagsByShared } from "../../components/browse/shared-tags";
 import { FieldErrors } from "../../components/forms/field-errors";
 import { ENSO_PATH } from "../../components/ui/brand";
 import { Brushing } from "../../components/ui/brushing";
 import { Icon } from "../../components/ui/icon";
 import { Api, apiErrorCode, apiErrorMessage, apiStatus } from "../../services/api";
 import { ChatService } from "../../services/chat";
+import { ProfileService } from "../../services/profile";
 import { ToastService } from "../../services/toast";
 import { TokenStore } from "../../services/token-store";
 import { UsersService } from "../../services/users";
 
 export const REPORT_REASON_MAX = 255;
+const BURST_ANGLES = [22, 82, 142, 202, 262, 322] as const;
 
 type Action = "like" | "block" | "report" | "chat";
 
@@ -87,26 +90,31 @@ type Action = "like" | "block" | "report" | "chat";
 						}
 					</p>
 					<div class="actions">
-						@if (u.relation.liked_by_me) {
-							<button
-								type="button"
-								class="btn"
-								[class.like-bloom]="likeBloom()"
-								[disabled]="busy() !== null"
-								(click)="toggleLike()"
-							>
-								<app-icon name="heart" [size]="18" [filled]="true" /> Unlike
-							</button>
-						} @else {
-							<button
-								type="button"
-								class="btn love"
-								[disabled]="busy() !== null || u.relation.blocked_by_me"
-								(click)="toggleLike()"
-							>
-								<app-icon name="heart" [size]="18" /> {{ u.relation.likes_me ? "Like back" : "Like" }}
-							</button>
-						}
+						<span class="like-wrap" [class.bursting]="likeBloom()">
+							@if (u.relation.liked_by_me) {
+								<button
+									type="button"
+									class="btn"
+									[class.like-bloom]="likeBloom()"
+									[disabled]="busy() !== null"
+									(click)="toggleLike()"
+								>
+									<app-icon name="heart" [size]="18" [filled]="true" /> Unlike
+								</button>
+							} @else {
+								<button
+									type="button"
+									class="btn love"
+									[disabled]="busy() !== null || u.relation.blocked_by_me"
+									(click)="toggleLike()"
+								>
+									<app-icon name="heart" [size]="18" /> {{ u.relation.likes_me ? "Like back" : "Like" }}
+								</button>
+							}
+							@for (angle of burstAngles; track angle) {
+								<span class="petal" aria-hidden="true" [style.--angle]="angle + 'deg'"></span>
+							}
+						</span>
 						@if (u.relation.connected) {
 							<button type="button" class="btn" [disabled]="busy() !== null" (click)="openChat()">
 								<app-icon name="chat" [size]="18" /> Chat
@@ -139,7 +147,20 @@ type Action = "like" | "block" | "report" | "chat";
 						<h2 id="gallery-title">Photos</h2>
 						<ul class="gallery">
 							@for (src of gallery(); track src; let i = $index) {
-								<li><img [src]="src" [alt]="u.first_name + ', photo ' + (i + 1)" loading="lazy" /></li>
+								<li>
+									<button
+										type="button"
+										class="photo-btn"
+										[attr.aria-label]="'Open photo ' + (i + 1) + ' of ' + gallery().length"
+										(click)="openLightbox(i)"
+									>
+										<img
+											[src]="src"
+											[alt]="u.first_name + ', photo ' + (i + 1)"
+											loading="lazy"
+										/>
+									</button>
+								</li>
 							}
 						</ul>
 					</section>
@@ -171,7 +192,25 @@ type Action = "like" | "block" | "report" | "chat";
 						}
 						<div>
 							<dt>Fame</dt>
-							<dd>{{ u.fame_rating | number: "1.1-1" }} / 5</dd>
+							<dd class="fame-dd">
+								<span class="fame-marks" aria-hidden="true">
+									@for (mark of fame(); track $index) {
+										<svg
+											class="fame-star"
+											[attr.data-mark]="mark"
+											viewBox="0 0 24 24"
+											width="14"
+											height="14"
+											focusable="false"
+										>
+											<path
+												d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"
+											/>
+										</svg>
+									}
+								</span>
+								<span>{{ u.fame_rating | number: "1.1-1" }} / 5</span>
+							</dd>
 						</div>
 						<div>
 							<dt>Profile views</dt>
@@ -186,17 +225,74 @@ type Action = "like" | "block" | "report" | "chat";
 							<dd>{{ u.matches }}</dd>
 						</div>
 					</dl>
-					@if (u.hashtags.length) {
-						<h3>Interests</h3>
+					@if (orderedTags().length) {
+						<div class="interests-head">
+							<h3>Interests</h3>
+							@if (sharedTagCount(); as count) {
+								<span class="chip love">
+									<app-icon name="heart" [size]="12" [filled]="true" />
+									{{ count }} in common
+								</span>
+							}
+						</div>
 						<p class="chips">
-							@for (tag of u.hashtags; track tag) {
-								<span class="chip">#{{ tag }}</span>
+							@for (tag of orderedTags(); track tag.name) {
+								<span class="chip" [class.love]="tag.shared">
+									@if (tag.shared) {
+										<app-icon name="heart" [size]="11" [filled]="true" />
+									}
+									#{{ tag.name }}
+								</span>
 							}
 						</p>
 					}
 				</section>
 			}
 		</div>
+
+		<dialog
+			#lightboxDialog
+			class="lightbox"
+			aria-label="Photo gallery"
+			(click)="onLightboxClick($event)"
+			(keydown)="onLightboxKey($event)"
+			(close)="lightboxIndex.set(null)"
+		>
+			<!-- The frame is always rendered so showModal() can move focus straight to Close. -->
+			<div class="lightbox-frame">
+				<header class="lightbox-bar">
+					<span class="lightbox-count">{{ (lightboxIndex() ?? 0) + 1 }} / {{ gallery().length }}</span>
+					<button type="button" class="btn ghost icon-only small" aria-label="Close photo" (click)="closeLightbox()">
+						<app-icon name="x" [size]="18" />
+					</button>
+				</header>
+				<div class="lightbox-stage">
+					@if (gallery().length > 1) {
+						<button
+							type="button"
+							class="btn icon-only lightbox-nav prev"
+							aria-label="Previous photo"
+							(click)="stepLightbox(-1)"
+						>
+							<app-icon name="back" [size]="18" />
+						</button>
+					}
+					@if (lightboxPhoto(); as src) {
+						<img [src]="src" [alt]="(user()?.first_name ?? 'User') + ', photo ' + ((lightboxIndex() ?? 0) + 1)" />
+					}
+					@if (gallery().length > 1) {
+						<button
+							type="button"
+							class="btn icon-only lightbox-nav next"
+							aria-label="Next photo"
+							(click)="stepLightbox(1)"
+						>
+							<app-icon name="back" [size]="18" />
+						</button>
+					}
+				</div>
+			</div>
+		</dialog>
 
 		<dialog #reportDialog aria-labelledby="report-title" (close)="reportClosed()">
 			<form class="form" [formRoot]="reportForm" novalidate>
@@ -277,6 +373,158 @@ type Action = "like" | "block" | "report" | "chat";
 				object-fit: cover;
 				border-radius: var(--radius-sm);
 				background: var(--color-surface-2);
+				transition: scale 0.3s var(--ease-out);
+			}
+		}
+		.photo-btn {
+			display: block;
+			inline-size: 100%;
+			padding: 0;
+			border: 0;
+			border-radius: var(--radius-sm);
+			overflow: hidden;
+			background: none;
+			cursor: zoom-in;
+
+			&:hover img {
+				scale: 1.04;
+			}
+		}
+		.fame-dd {
+			display: inline-flex;
+			align-items: center;
+			gap: var(--space-2);
+			white-space: nowrap;
+		}
+		.fame-marks {
+			display: inline-flex;
+			align-items: center;
+			gap: 0.125rem;
+			flex-shrink: 0;
+		}
+		.fame-star {
+			inline-size: 0.9rem;
+			block-size: 0.9rem;
+			flex-shrink: 0;
+			stroke: var(--color-accent);
+			stroke-width: 1.8;
+			fill: none;
+
+			&[data-mark="full"] {
+				fill: var(--color-accent);
+			}
+			&[data-mark="half"] {
+				fill: color-mix(in srgb, var(--color-accent) 45%, transparent);
+			}
+			&[data-mark="empty"] {
+				stroke: var(--color-border);
+			}
+		}
+		.interests-head {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: var(--space-2);
+			margin-block: var(--space-4) var(--space-2);
+
+			h3 {
+				margin: 0;
+			}
+		}
+		.like-wrap {
+			position: relative;
+			display: inline-flex;
+			align-items: center;
+		}
+		.petal {
+			position: absolute;
+			inset-inline-start: 50%;
+			inset-block-start: 50%;
+			inline-size: 0.38rem;
+			block-size: 0.54rem;
+			margin: -0.27rem 0 0 -0.19rem;
+			border-radius: 60% 60% 60% 0;
+			background: var(--color-love);
+			opacity: 0;
+			pointer-events: none;
+		}
+		.like-wrap.bursting .petal {
+			animation: profile-petal 480ms var(--ease-out) forwards;
+		}
+		@keyframes profile-petal {
+			0% {
+				opacity: 0.9;
+				transform: rotate(var(--angle)) translateY(-0.9rem) scale(0.7);
+			}
+			100% {
+				opacity: 0;
+				transform: rotate(var(--angle)) translateY(-2.4rem) scale(0.3);
+			}
+		}
+		.lightbox {
+			inline-size: min(calc(100vw - 2rem), 48rem);
+			max-block-size: calc(100dvh - 2rem);
+			/* No padding: a click on the dialog itself is then always a click on the backdrop. */
+			padding: 0;
+
+			&[open] {
+				animation: lightbox-in 220ms var(--ease-out);
+			}
+		}
+		@keyframes lightbox-in {
+			from {
+				opacity: 0;
+				transform: scale(0.96);
+			}
+		}
+		.lightbox-frame {
+			display: grid;
+			gap: var(--space-2);
+			padding: var(--space-3);
+		}
+		.lightbox-bar {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: var(--space-2);
+		}
+		.lightbox-count {
+			font-size: var(--font-size-sm);
+			color: var(--color-text-muted);
+			font-variant-numeric: tabular-nums;
+		}
+		.lightbox-stage {
+			position: relative;
+			display: grid;
+			place-items: center;
+			min-block-size: 16rem;
+			padding: var(--space-4);
+			border-radius: var(--radius-sm);
+			background: var(--color-surface-2);
+
+			img {
+				max-block-size: min(72dvh, 40rem);
+				inline-size: auto;
+				max-inline-size: 100%;
+				border-radius: var(--radius-sm);
+				object-fit: contain;
+			}
+		}
+		.lightbox-nav {
+			position: absolute;
+			inset-block-start: 50%;
+			translate: 0 -50%;
+			z-index: 2;
+
+			&.prev {
+				inset-inline-start: var(--space-2);
+			}
+			&.next {
+				inset-inline-end: var(--space-2);
+
+				app-icon {
+					transform: rotate(180deg);
+				}
 			}
 		}
 		.bio {
@@ -351,8 +599,13 @@ type Action = "like" | "block" | "report" | "chat";
 			}
 		}
 		@media (prefers-reduced-motion: reduce) {
+			.photo-btn img {
+				transition: none;
+			}
 			.like-bloom app-icon,
-			.just-connected {
+			.just-connected,
+			.like-wrap.bursting .petal,
+			.lightbox[open] {
 				animation: none;
 			}
 		}
@@ -363,6 +616,7 @@ export class UserProfile {
 	readonly id = input.required<string>();
 
 	private readonly users = inject(UsersService);
+	private readonly profile = inject(ProfileService);
 	private readonly api = inject(Api);
 	private readonly chat = inject(ChatService);
 	private readonly toast = inject(ToastService);
@@ -371,6 +625,7 @@ export class UserProfile {
 	private readonly destroyRef = inject(DestroyRef);
 
 	protected readonly enso = ENSO_PATH;
+	protected readonly burstAngles = BURST_ANGLES;
 	protected readonly user = signal<UserWithRelation | null>(null);
 	protected readonly loading = signal(true);
 	protected readonly loadError = signal<string | null>(null);
@@ -379,10 +634,12 @@ export class UserProfile {
 	protected readonly needsPhoto = signal(false);
 	protected readonly likeBloom = signal(false);
 	protected readonly matchBloom = signal(false);
+	protected readonly lightboxIndex = signal<number | null>(null);
 	protected readonly reasonMax = REPORT_REASON_MAX;
 	private bloomTimer: ReturnType<typeof setTimeout> | undefined;
 
 	private readonly reportDialog = viewChild.required<ElementRef<HTMLDialogElement>>("reportDialog");
+	private readonly lightboxDialog = viewChild.required<ElementRef<HTMLDialogElement>>("lightboxDialog");
 
 	protected readonly mainPhoto = computed(() => this.api.mediaUrl(this.user()?.main_photo_url ?? null));
 	protected readonly gallery = computed(() =>
@@ -390,6 +647,15 @@ export class UserProfile {
 			.map((p) => this.api.mediaUrl(p.image_url))
 			.filter((src): src is string => src !== null),
 	);
+	protected readonly lightboxPhoto = computed(() => {
+		const idx = this.lightboxIndex();
+		return idx === null ? null : (this.gallery()[idx] ?? null);
+	});
+	protected readonly orderedTags = computed(() =>
+		orderTagsByShared(this.user()?.hashtags ?? [], this.profile.profile()?.hashtags),
+	);
+	protected readonly sharedTagCount = computed(() => this.orderedTags().filter((t) => t.shared).length);
+	protected readonly fame = computed(() => fameMarks(this.user()?.fame_rating ?? 0));
 	protected readonly genderLabel = computed(
 		() => GENDERS.find((g) => g.value === this.user()?.gender)?.label ?? "Not specified",
 	);
@@ -519,6 +785,36 @@ export class UserProfile {
 			}
 			await this.router.navigate(room ? ["/chat", room.id] : ["/chat"]);
 		});
+	}
+
+	protected openLightbox(index: number): void {
+		this.lightboxIndex.set(index);
+		const dialog = this.lightboxDialog().nativeElement;
+		if (!dialog.open) dialog.showModal();
+	}
+
+	protected closeLightbox(): void {
+		this.lightboxDialog().nativeElement.close();
+	}
+
+	protected stepLightbox(delta: -1 | 1): void {
+		const count = this.gallery().length;
+		if (count <= 1) return;
+		this.lightboxIndex.update((i) => (i === null ? 0 : (i + delta + count) % count));
+	}
+
+	protected onLightboxClick(event: MouseEvent): void {
+		if (event.target === this.lightboxDialog().nativeElement) this.closeLightbox();
+	}
+
+	protected onLightboxKey(event: KeyboardEvent): void {
+		if (event.key === "ArrowLeft") {
+			event.preventDefault();
+			this.stepLightbox(-1);
+		} else if (event.key === "ArrowRight") {
+			event.preventDefault();
+			this.stepLightbox(1);
+		}
 	}
 
 	protected openReport(): void {

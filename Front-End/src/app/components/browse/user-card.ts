@@ -3,7 +3,9 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, signal } f
 import { RouterLink } from "@angular/router";
 import type { PublicUser } from "../../../types/matcha";
 import { Api } from "../../services/api";
+import { ProfileService } from "../../services/profile";
 import { Icon } from "../ui/icon";
+import { orderTagsByShared } from "./shared-tags";
 
 /** A stable number in [0, 1) from a string, so each print keeps its own angle between visits. */
 function hashUnit(text: string): number {
@@ -70,10 +72,10 @@ function hashUnit(text: string): number {
 					}
 					<span><app-icon name="star" [size]="14" /> {{ user().fame_rating | number: "1.1-1" }}</span>
 				</p>
-				@if (user().hashtags.length) {
+				@if (tags().length) {
 					<p class="tags">
-						@for (tag of user().hashtags.slice(0, 3); track tag) {
-							<span>#{{ tag }}</span>
+						@for (tag of tags(); track tag.name) {
+							<span [class.shared]="tag.shared">#{{ tag.name }}</span>
 						}
 					</p>
 				}
@@ -239,6 +241,10 @@ function hashUnit(text: string): number {
 			gap: 0 var(--space-2);
 			color: var(--color-accent);
 			font-size: var(--font-size-sm);
+
+			.shared {
+				color: var(--color-love);
+			}
 		}
 		/* A hanko pressed on the corner of the print: how many interests you share. */
 		.seal {
@@ -284,11 +290,16 @@ function hashUnit(text: string): number {
 })
 export class UserCard {
 	private readonly api = inject(Api);
+	private readonly profile = inject(ProfileService);
 	readonly user = input.required<PublicUser>();
 	/** The cards above the fold (one wide row, two phone rows) hold the LCP image: load them eagerly. */
 	readonly eager = input(false);
 	/** Position among the prints dealt together; later ones land a little after the first. */
 	readonly dealOrder = input(0);
+	/** Up to three tags for the caption, the ones you share first. */
+	protected readonly tags = computed(() =>
+		orderTagsByShared(this.user().hashtags, this.profile.profile()?.hashtags).slice(0, 3),
+	);
 
 	/** The main photo first, then the others in the owner's order. */
 	protected readonly photos = computed(() => {
