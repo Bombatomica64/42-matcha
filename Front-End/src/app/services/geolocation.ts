@@ -1,56 +1,20 @@
 import { Injectable } from "@angular/core";
-import axios from "axios";
+import type { GeoPoint } from "../../types/matcha";
 
-@Injectable({
-	providedIn: "root",
-})
+/**
+ * Browser GPS position. When the user refuses, nothing is sent: the server then places the
+ * user approximately from their IP address at login.
+ */
+@Injectable({ providedIn: "root" })
 export class Geolocation {
-	async getLocation(options?: PositionOptions): Promise<{
-		ip: string;
-		location: { latitude: number; longitude: number };
-	}> {
-		// Fallback immediately if navigator or geolocation not available (SSR or unsupported browser)
-		if (typeof navigator === "undefined" || !navigator.geolocation) {
-			try {
-				return await this.getIpLocation();
-			} catch {
-				throw new Error("Geolocation and IP-based location failed.");
-			}
-		}
-
-		// Try browser geolocation first
-		try {
-			const pos = await new Promise<GeolocationPosition>((resolve, reject) =>
-				navigator.geolocation.getCurrentPosition(resolve, reject, options),
+	current(): Promise<GeoPoint | null> {
+		if (typeof navigator === "undefined" || !navigator.geolocation) return Promise.resolve(null);
+		return new Promise((resolve) => {
+			navigator.geolocation.getCurrentPosition(
+				(pos) => resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
+				() => resolve(null),
+				{ enableHighAccuracy: false, timeout: 10_000, maximumAge: 300_000 },
 			);
-			return {
-				ip: "unknown",
-				location: {
-					latitude: pos.coords.latitude,
-					longitude: pos.coords.longitude,
-				},
-			};
-		} catch {
-			// Fallback to IP-based lookup
-			try {
-				return await this.getIpLocation();
-			} catch {
-				throw new Error("Geolocation and IP-based location failed.");
-			}
-		}
-	}
-
-	private async getIpLocation(): Promise<{
-		ip: string;
-		location: { latitude: number; longitude: number };
-	}> {
-		const response = await axios.get("https://ipapi.co/json/");
-		return {
-			ip: response.data.ip,
-			location: {
-				latitude: response.data.latitude,
-				longitude: response.data.longitude,
-			},
-		};
+		});
 	}
 }

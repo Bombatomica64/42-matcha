@@ -1,56 +1,64 @@
-import { Component, inject, signal, ChangeDetectionStrategy } from "@angular/core";
-import { ActivatedRoute } from "@angular/router";
-import { ButtonModule } from "primeng/button";
-import { HttpRequestService } from "../../services/http-request";
+import { ChangeDetectionStrategy, Component, afterNextRender, inject, input, signal } from "@angular/core";
+import { RouterLink } from "@angular/router";
+import { apiErrorMessage } from "../../services/api";
+import { AuthService } from "../../services/auth";
 
+type State = "pending" | "ok" | "error";
+
+/** Target of the confirmation e-mail: /auth/verifyEmail?token=... */
 @Component({
 	selector: "app-verify-email",
-	imports: [ButtonModule],
+	imports: [RouterLink],
+	changeDetection: ChangeDetectionStrategy.OnPush,
 	template: `
-    <p>
-      verify-email works!
-    </p>
-    <p-button label="Verify Email" (click)="verifyEmail()"></p-button>
-
-    @if (responded()) {
-      <p> {{ message() }} </p>
-    }
-  `,
-	changeDetection: ChangeDetectionStrategy.Eager,
-	styles: ``,
+		<section class="page-narrow card">
+			<h1>Email confirmation</h1>
+			@switch (state()) {
+				@case ("pending") {
+					<p role="status">Confirming your email address…</p>
+				}
+				@case ("ok") {
+					<p class="alert success" role="status">Your email address is confirmed. You can now log in.</p>
+					<a class="btn primary" routerLink="/login">Log in</a>
+				}
+				@case ("error") {
+					<p class="alert error" role="alert">{{ message() }}</p>
+					<a routerLink="/login">Back to log in</a>
+				}
+			}
+		</section>
+	`,
+	styles: `
+		section {
+			display: grid;
+			gap: var(--space-4);
+			justify-items: start;
+		}
+	`,
 })
 export class VerifyEmail {
-	private route = inject(ActivatedRoute);
-	responded = signal(false);
-	message = signal("");
+	private readonly auth = inject(AuthService);
+	readonly token = input<string>("");
+	protected readonly state = signal<State>("pending");
+	protected readonly message = signal("");
 
-	verifyEmail() {
-		console.log("Verifying email...");
-		this.route.queryParams.subscribe((params) => {
-			// biome-ignore lint/complexity/useLiteralKeys: route params
-			const token = params["token"];
-			if (token) {
-				this.auth
-					.requestParams({ token: token }, "/auth/verifyEmail", "GET")
-					.subscribe({
-						next: (response) => {
-							console.log("Email verified successfully:", response);
-							this.message.set("Email verified successfully!");
-							this.responded.set(true);
-						},
-						error: (error) => {
-							console.error("Error verifying email:", error);
-							this.message.set("Error verifying email.");
-							this.responded.set(true);
-						},
-					});
-			} else {
-				console.error("No token found");
-				this.message.set("No token found.");
-				this.responded.set(true);
-			}
-		});
+	constructor() {
+		// Browser only: the server render just shows the pending state.
+		afterNextRender(() => void this.verify());
 	}
 
-	auth = inject(HttpRequestService);
+	private async verify(): Promise<void> {
+		if (!this.token()) {
+			this.message.set("This confirmation link is incomplete.");
+			this.state.set("error");
+			return;
+		}
+		try {
+			await this.auth.verifyEmail(this.token());
+			this.state.set("ok");
+		} catch (err) {
+			this.message.set(apiErrorMessage(err, "This confirmation link is invalid or has expired."));
+			this.state.set("error");
+		}
+	}
 }

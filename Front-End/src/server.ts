@@ -59,7 +59,7 @@ if (isMainModule(import.meta.url)) {
 			throw error;
 		}
 
-		console.log(`Node Express server listening on http://localhost:${port}`);
+		process.stdout.write(`Node Express server listening on http://localhost:${port}\n`);
 	});
 }
 
