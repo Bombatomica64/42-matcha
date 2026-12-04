@@ -24,12 +24,15 @@ import { FORTUNES, nextFortuneIndex } from "./omikuji";
 				</button>
 				<span>Matcha — a 42 school project, {{ year }}</span>
 			</p>
-			@if (fortune(); as slip) {
-				<p class="fortune" role="status" aria-live="polite">
-					<span class="fortune-mark" aria-hidden="true">籤</span>
-					<span>{{ slip }}</span>
-				</p>
-			}
+			<!-- The live region is always present so the first fortune is announced too. -->
+			<p class="fortune-region" role="status" aria-live="polite">
+				@if (fortune(); as slip) {
+					<span class="fortune">
+						<span class="fortune-mark" aria-hidden="true">籤</span>
+						<span>{{ slip }}</span>
+					</span>
+				}
+			</p>
 		</div>
 		<p class="muted">Map data &copy; OpenStreetMap contributors</p>
 	`,
@@ -87,6 +90,13 @@ import { FORTUNES, nextFortuneIndex } from "./omikuji";
 			block-size: 1.25em;
 			fill: color-mix(in srgb, var(--color-accent) 76%, transparent);
 			flex-shrink: 0;
+		}
+		.fortune-region {
+			margin: 0;
+		}
+		/* Empty, it stays in the accessibility tree but takes no slot (or gap) in the flex row. */
+		.fortune-region:empty {
+			position: absolute;
 		}
 		.fortune {
 			display: inline-flex;

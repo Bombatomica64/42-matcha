@@ -1,16 +1,24 @@
 import { ChangeDetectionStrategy, Component, inject } from "@angular/core";
 import { RouterLink } from "@angular/router";
-import { ToastService } from "../../services/toast";
+import { TOAST_LIFETIME_MS, ToastService } from "../../services/toast";
 import { Icon } from "../ui/icon";
 
 @Component({
 	selector: "app-toasts",
 	imports: [RouterLink, Icon],
 	changeDetection: ChangeDetectionStrategy.OnPush,
+	host: { "[style.--toast-lifetime]": "lifetime" },
 	template: `
 		<ul aria-live="polite">
 			@for (toast of toasts.toasts(); track toast.id) {
-				<li [class]="toast.kind">
+				<li
+					[class]="toast.kind"
+					[class.paused]="toast.paused"
+					(pointerenter)="toasts.hold(toast.id, 'pointer')"
+					(pointerleave)="toasts.release(toast.id, 'pointer')"
+					(focusin)="toasts.hold(toast.id, 'focus')"
+					(focusout)="focusLeft(toast.id, $event)"
+				>
 					<span class="kind-mark" aria-hidden="true">
 						@switch (toast.kind) {
 							@case ("love") {
@@ -81,7 +89,7 @@ import { Icon } from "../ui/icon";
 			&.error {
 				border-inline-start-color: var(--color-danger);
 			}
-			&:hover .timer {
+			&.paused .timer {
 				animation-play-state: paused;
 			}
 		}
@@ -128,7 +136,7 @@ import { Icon } from "../ui/icon";
 			block-size: 2px;
 			background: color-mix(in srgb, var(--color-accent) 40%, transparent);
 			transform-origin: left center;
-			animation: toast-timer 5s linear forwards;
+			animation: toast-timer var(--toast-lifetime) linear forwards;
 		}
 		li.love .timer {
 			background: color-mix(in srgb, var(--color-love) 45%, transparent);
@@ -172,4 +180,12 @@ import { Icon } from "../ui/icon";
 })
 export class Toasts {
 	protected readonly toasts = inject(ToastService);
+	/** The bar runs for exactly the service's lifetime and pauses with it (`li.paused`). */
+	protected readonly lifetime = `${TOAST_LIFETIME_MS}ms`;
+
+	protected focusLeft(id: number, event: FocusEvent): void {
+		const item = event.currentTarget as HTMLElement;
+		if (item.contains(event.relatedTarget as Node | null)) return;
+		this.toasts.release(id, "focus");
+	}
 }

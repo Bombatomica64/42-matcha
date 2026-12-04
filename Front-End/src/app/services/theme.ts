@@ -1,51 +1,57 @@
 import { isPlatformBrowser } from "@angular/common";
-import { Injectable, inject, PLATFORM_ID, signal } from "@angular/core";
+import { computed, DestroyRef, Injectable, inject, PLATFORM_ID, signal } from "@angular/core";
 
 export type ThemeMode = "light" | "dark";
 
+/** Also read by the inline script in index.html, which applies it before first paint. */
 const STORAGE_KEY = "matcha.theme";
+const DARK_QUERY = "(prefers-color-scheme: dark)";
 
 /**
  * Tea-house lighting: Shoji (day) and Koicha (night).
- * Follows the OS preference until the user switches it, then remembers their choice in this browser.
+ * Follows the OS preference, live, until the user picks the other one. Picking the theme the
+ * OS already asks for forgets the stored choice, so the page goes back to following the OS.
  */
 @Injectable({ providedIn: "root" })
 export class ThemeService {
 	private readonly browser = isPlatformBrowser(inject(PLATFORM_ID));
-	private readonly current = signal<ThemeMode>(this.initialMode());
+	private readonly osDark = signal(false);
+	private readonly saved = signal<ThemeMode | null>(null);
 
 	/** Active visual mode (`"light"` or `"dark"`). */
-	readonly mode = this.current.asReadonly();
+	readonly mode = computed<ThemeMode>(() => this.saved() ?? (this.osDark() ? "dark" : "light"));
+
+	/** True while no choice is stored and the theme follows the OS. */
+	readonly followsSystem = computed(() => this.saved() === null);
 
 	constructor() {
 		if (!this.browser) return;
-		const saved = this.readSaved();
-		if (saved) this.applyAttribute(saved);
+		this.saved.set(this.readSaved());
+		this.applyAttribute(this.saved());
+		if (typeof matchMedia !== "function") return;
+		const query = matchMedia(DARK_QUERY);
+		this.osDark.set(query.matches);
+		const onChange = (event: MediaQueryListEvent) => this.osDark.set(event.matches);
+		query.addEventListener("change", onChange);
+		inject(DestroyRef).onDestroy(() => query.removeEventListener("change", onChange));
 	}
 
 	toggle(): void {
-		const next: ThemeMode = this.current() === "dark" ? "light" : "dark";
-		this.set(next);
+		this.set(this.mode() === "dark" ? "light" : "dark");
 	}
 
 	set(mode: ThemeMode): void {
-		this.current.set(mode);
+		const osMode: ThemeMode = this.osDark() ? "dark" : "light";
+		const choice = mode === osMode ? null : mode;
+		this.saved.set(choice);
 		if (!this.browser) return;
-		this.applyAttribute(mode);
+		this.applyAttribute(choice);
 		try {
-			localStorage.setItem(STORAGE_KEY, mode);
+			if (choice) localStorage.setItem(STORAGE_KEY, choice);
+			else localStorage.removeItem(STORAGE_KEY);
 		} catch {
 			// Storage may be unavailable; the chosen theme still applies for this session.
 		}
-	}
-
-	private initialMode(): ThemeMode {
-		if (!this.browser) return "light";
-		const saved = this.readSaved();
-		if (saved) return saved;
-		return typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches
-			? "dark"
-			: "light";
 	}
 
 	private readSaved(): ThemeMode | null {
@@ -57,7 +63,9 @@ export class ThemeService {
 		}
 	}
 
-	private applyAttribute(mode: ThemeMode): void {
-		document.documentElement.dataset["theme"] = mode;
+	private applyAttribute(mode: ThemeMode | null): void {
+		const root = document.documentElement;
+		if (mode) root.dataset["theme"] = mode;
+		else delete root.dataset["theme"];
 	}
 }

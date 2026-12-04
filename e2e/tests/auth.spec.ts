@@ -103,7 +103,8 @@ test.describe("registration and sign-in", () => {
 		await expect(page.getByRole("heading", { name: "Forgot your password?" })).toBeVisible();
 		await page.getByLabel("Email", { exact: true }).fill(user.email);
 		await page.getByRole("button", { name: "Send reset link" }).click();
-		await expect(page.getByRole("status")).toBeVisible();
+		// Scoped to the page: the footer keeps its own (empty) fortune status region.
+		await expect(page.getByRole("main").getByRole("status")).toBeVisible();
 
 		const message = await mail.waitFor(user.email, "Reset your Matcha password");
 		const link = Mailpit.link(message, "/reset-password");

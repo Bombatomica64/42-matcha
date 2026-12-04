@@ -50,12 +50,21 @@
 	--color-on-love: #fff8f9;
 	--color-danger: #a8321e;
 	--color-danger-soft: #f8e3dc;
+	--color-on-danger: #fbfcf6;
 	--color-success: #3f6a1e;
 	--color-success-soft: #e1ecc8;
 	--color-online: #5f9e1f;
 	--color-focus: #2f5ea8;
 	--shadow-sm: none;
 	--shadow-md: 0 12px 32px rgb(31 38 25 / 0.18);
+
+	/* Call overlay: always the night tea house, whatever the page theme. */
+	--overlay-bg: #1c2416;
+	--overlay-fg: #eaefdc;
+	--overlay-border: #344029;
+	--overlay-focus: #8fb4f0; /* 7.6:1 on --overlay-bg */
+	--overlay-media: #000;
+	--overlay-scrim: rgb(0 0 0 / 0.45);
 
 	/* Motion: arrivals decelerate; the brush starts slow, sweeps, and lifts off. */
 	--ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -79,6 +88,7 @@
 	--color-on-love: #1c0c11;
 	--color-danger: #f0937c;
 	--color-danger-soft: #3d221b;
+	--color-on-danger: #141a10;
 	--color-success: #a9c46a;
 	--color-success-soft: #263219;
 	--color-online: #9bd14f;

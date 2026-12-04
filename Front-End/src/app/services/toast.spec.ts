@@ -47,4 +47,42 @@ describe("ToastService", () => {
 		vi.advanceTimersByTime(1);
 		expect(toasts.toasts()).toHaveLength(0);
 	});
+
+	it("holds the countdown while pointed at, then resumes with the time it had left", () => {
+		toasts.show("a");
+		const id = toasts.toasts()[0].id;
+		vi.advanceTimersByTime(3000);
+		toasts.hold(id, "pointer");
+		expect(toasts.toasts()[0].paused).toBe(true);
+		vi.advanceTimersByTime(60_000);
+		expect(toasts.toasts()).toHaveLength(1);
+		toasts.release(id, "pointer");
+		expect(toasts.toasts()[0].paused).toBe(false);
+		vi.advanceTimersByTime(1999);
+		expect(toasts.toasts()).toHaveLength(1);
+		vi.advanceTimersByTime(1);
+		expect(toasts.toasts()).toHaveLength(0);
+	});
+
+	it("stays held until both pointer and focus have left", () => {
+		toasts.show("a");
+		const id = toasts.toasts()[0].id;
+		toasts.hold(id, "pointer");
+		toasts.hold(id, "focus");
+		toasts.release(id, "pointer");
+		vi.advanceTimersByTime(10_000);
+		expect(toasts.toasts()[0].paused).toBe(true);
+		toasts.release(id, "focus");
+		vi.advanceTimersByTime(5000);
+		expect(toasts.toasts()).toHaveLength(0);
+	});
+
+	it("ignores holds on toasts that are already gone", () => {
+		toasts.show("a");
+		const id = toasts.toasts()[0].id;
+		toasts.dismiss(id);
+		toasts.hold(id, "pointer");
+		toasts.release(id, "pointer");
+		expect(toasts.toasts()).toHaveLength(0);
+	});
 });

@@ -4,14 +4,14 @@ import { ENSO_PATH } from "../ui/brand";
 /**
  * Frame for the signed-out pages (log in, sign up): the ensō, brushed once on arrival and
  * signed with a vermilion/ume hanko chop (縁, fated bond), beside the projected form.
- * Hovering or clicking the calligraphy mark redraws the stroke.
+ * Hovering the calligraphy mark redraws the stroke, a purely decorative flourish.
  */
 @Component({
 	selector: "app-auth-frame",
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	template: `
 		<div class="intro">
-			<div class="calligraphy" (mouseenter)="rebrush()" (click)="rebrush()">
+			<div class="calligraphy" (mouseenter)="rebrush()">
 				<svg class="enso" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
 					<defs>
 						<mask id="enso-brush" maskUnits="userSpaceOnUse">
@@ -58,7 +58,6 @@ import { ENSO_PATH } from "../ui/brand";
 			position: relative;
 			display: inline-grid;
 			place-items: center;
-			cursor: pointer;
 		}
 		.enso {
 			inline-size: clamp(6rem, 24vw, 16rem);
