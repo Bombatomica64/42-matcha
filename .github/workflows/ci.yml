@@ -12,7 +12,7 @@ jobs:
 
     services:
       postgres:
-        image: postgis/postgis:latest
+        image: postgis/postgis:17-3.5
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_USER: postgres
@@ -50,8 +50,7 @@ jobs:
       env:
         PGPASSWORD: postgres
       run: |
-        psql -h localhost -U postgres -d matcha_test -f ../../Db/init.sql
-        # Add more .sql files if needed, e.g. notification.sql
+        psql -h localhost -U postgres -d matcha_test -f ../Db/init.sql && psql -h localhost -U postgres -d matcha_test -f ../Db/procedures.sql
 
     - name: Run linting
       working-directory: ./Back-End

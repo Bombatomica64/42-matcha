@@ -142,27 +142,6 @@ CREATE TABLE IF NOT EXISTS user_reports (
 		created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
--- Create messages table for chat
-CREATE TABLE IF NOT EXISTS messages (
-		id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-		match_id UUID REFERENCES matches(id) ON DELETE CASCADE,
-		sender_id UUID REFERENCES users(id) ON DELETE CASCADE,
-		content TEXT NOT NULL,
-		read_at TIMESTAMP,
-		created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
--- Create notifications table
-CREATE TABLE IF NOT EXISTS notifications (
-		id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-		user_id UUID REFERENCES users(id) ON DELETE CASCADE,
-		type VARCHAR(50) NOT NULL, -- 'like', 'view', 'match', 'unlike', 'message'
-		related_user_id UUID REFERENCES users(id) ON DELETE CASCADE,
-		message TEXT,
-		read_at TIMESTAMP,
-		created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
 -- Create indexes for performance
 CREATE INDEX idx_user_likes_liker ON user_likes(liker_id);
 CREATE INDEX idx_user_likes_liked ON user_likes(liked_id);
@@ -170,10 +149,6 @@ CREATE INDEX idx_matches_user1 ON matches(user1_id);
 CREATE INDEX idx_matches_user2 ON matches(user2_id);
 CREATE INDEX idx_profile_views_viewer ON profile_views(viewer_id);
 CREATE INDEX idx_profile_views_viewed ON profile_views(viewed_id);
-CREATE INDEX idx_messages_match ON messages(match_id);
-CREATE INDEX idx_messages_sender ON messages(sender_id);
-CREATE INDEX idx_notifications_user ON notifications(user_id);
-CREATE INDEX idx_notifications_type ON notifications(type);
 CREATE INDEX idx_users_last_seen ON users(last_seen);
 CREATE INDEX idx_users_online_status ON users(online_status);
 
@@ -318,3 +293,52 @@ CREATE TABLE IF NOT EXISTS notifications (
 CREATE INDEX IF NOT EXISTS idx_notifications_user_created ON notifications(user_id, created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_notifications_user_unread ON notifications(user_id) WHERE read_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_notifications_user_status ON notifications(user_id, status);
+
+-- OAuth2/SAML: registry for OAuth2/SAML providers and links users to external identities
+
+
+-- Auth providers registry
+CREATE TABLE IF NOT EXISTS auth_providers (
+    id SERIAL PRIMARY KEY,
+    key VARCHAR(50) NOT NULL UNIQUE, -- e.g., 'google', 'university_saml'
+    name VARCHAR(100) NOT NULL,      -- Display name
+    type VARCHAR(20) NOT NULL CHECK (type IN ('oauth2', 'saml')),
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    config JSONB,                    -- Optional provider-specific config/metadata
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- External identities linked to local users
+CREATE TABLE IF NOT EXISTS user_identities (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    provider_id INTEGER NOT NULL REFERENCES auth_providers(id) ON DELETE CASCADE,
+    provider_user_id VARCHAR(255) NOT NULL,  -- Subject/ID from provider
+    email VARCHAR(255),
+    profile JSONB,                           -- Raw profile payload (safe subset)
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(provider_id, provider_user_id)
+);
+
+-- Helpful indexes
+CREATE INDEX IF NOT EXISTS idx_user_identities_user ON user_identities(user_id);
+CREATE INDEX IF NOT EXISTS idx_user_identities_provider ON user_identities(provider_id);
+CREATE INDEX IF NOT EXISTS idx_user_identities_email ON user_identities(email);
+
+-- Seed common providers (idempotent)
+INSERT INTO auth_providers(key, name, type)
+    VALUES
+        ('google', 'Google', 'oauth2'),
+        ('university_saml', 'University SAML', 'saml')
+ON CONFLICT (key) DO NOTHING;
+
+-- Optional: add lightweight columns on users to store common provider linkage
+ALTER TABLE users
+    ADD COLUMN IF NOT EXISTS google_id VARCHAR(255),
+    ADD COLUMN IF NOT EXISTS university_id VARCHAR(255),
+    ADD COLUMN IF NOT EXISTS auth_provider VARCHAR(20) CHECK (auth_provider IN ('local','google','university'));
+
+-- Helpful partial unique indexes for optional columns
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_id ON users(google_id) WHERE google_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_university_id ON users(university_id) WHERE university_id IS NOT NULL;
