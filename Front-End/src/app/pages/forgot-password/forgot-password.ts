@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, signal } from "@angular/cor
 import { form, FormField, FormRoot, pattern, required } from "@angular/forms/signals";
 import { RouterLink } from "@angular/router";
 import { FieldErrors } from "../../components/forms/field-errors";
+import { prefilled } from "../../components/forms/prefilled";
 import { EMAIL_PATTERN } from "../../components/forms/rules";
 import { apiErrorMessage } from "../../services/api";
 import { AuthService } from "../../services/auth";
@@ -45,7 +46,7 @@ export class ForgotPassword {
 	protected readonly error = signal<string | null>(null);
 
 	protected readonly resetForm = form(
-		signal({ email: "" }),
+		signal({ email: prefilled("email") }),
 		(p) => {
 			required(p.email, { message: "Enter your email address." });
 			pattern(p.email, EMAIL_PATTERN, { message: "Enter a valid email address." });

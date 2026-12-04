@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, signal } from "@angular/cor
 import { form, FormField, FormRoot, required } from "@angular/forms/signals";
 import { Router, RouterLink } from "@angular/router";
 import { FieldErrors } from "../../components/forms/field-errors";
+import { prefilled } from "../../components/forms/prefilled";
 import { OAuthButtons } from "../../components/oauth-buttons/oauth-buttons";
 import { AuthFrame } from "../../components/shell/auth-frame";
 import { apiErrorMessage } from "../../services/api";
@@ -64,7 +65,7 @@ export class Login {
 	private readonly router = inject(Router);
 
 	protected readonly error = signal<string | null>(null);
-	private readonly model = signal<LoginModel>({ login: "", password: "" });
+	private readonly model = signal<LoginModel>({ login: prefilled("login"), password: prefilled("password") });
 
 	protected readonly loginForm = form(
 		this.model,
