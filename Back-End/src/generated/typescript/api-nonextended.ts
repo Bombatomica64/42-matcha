@@ -348,6 +348,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/users/{id}/pass": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pass on a user (swipe left)
+         * @description Hides the user from the caller's discover suggestions until undone. Nobody is notified
+         *     and no counter changes. A like that already exists is kept. Idempotent.
+         *
+         */
+        post: operations["passUser"];
+        /**
+         * Undo a pass
+         * @description The user can be suggested again. A like is left alone.
+         */
+        delete: operations["unpassUser"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users/{id}/block": {
         parameters: {
             query?: never;
@@ -1048,6 +1074,9 @@ export interface components {
         };
         UserWithRelation: components["schemas"]["User"] & {
             relation: components["schemas"]["Relation"];
+        };
+        PassResponse: {
+            passed: boolean;
         };
         BlockResponse: {
             blocked: boolean;
@@ -2098,6 +2127,69 @@ export interface operations {
                      *       "connected": false
                      *     } */
                     "application/json": components["schemas"]["LikeResponse"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    passUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Passed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /** @example {
+                     *       "passed": true
+                     *     } */
+                    "application/json": components["schemas"]["PassResponse"];
+                };
+            };
+            /** @description Passing on yourself, or an invalid id */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    unpassUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pass undone */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /** @example {
+                     *       "passed": false
+                     *     } */
+                    "application/json": components["schemas"]["PassResponse"];
                 };
             };
             404: components["responses"]["NotFound"];

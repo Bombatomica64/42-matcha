@@ -1,6 +1,7 @@
 import { Injectable, inject } from "@angular/core";
 import type {
 	LikeResult,
+	PassResult,
 	LikerEntry,
 	MatchEntry,
 	Paginated,
@@ -35,6 +36,15 @@ export class UsersService {
 
 	unlike(id: string): Promise<LikeResult> {
 		return this.api.delete<LikeResult>(`/users/${encodeURIComponent(id)}/like`);
+	}
+
+	/** Swipe left: hidden from discover until `unpass`. */
+	pass(id: string): Promise<PassResult> {
+		return this.api.post<PassResult>(`/users/${encodeURIComponent(id)}/pass`);
+	}
+
+	unpass(id: string): Promise<PassResult> {
+		return this.api.delete<PassResult>(`/users/${encodeURIComponent(id)}/pass`);
 	}
 
 	block(id: string): Promise<unknown> {

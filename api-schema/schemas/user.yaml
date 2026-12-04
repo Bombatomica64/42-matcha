@@ -353,6 +353,61 @@ paths:
           $ref: '#/components/responses/NotFound'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+  passUser:
+    post:
+      summary: Pass on a user (swipe left)
+      description: |
+        Hides the user from the caller's discover suggestions until undone. Nobody is notified
+        and no counter changes. A like that already exists is kept. Idempotent.
+      tags:
+        - User
+        - Interactions
+      operationId: passUser
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: Passed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PassResponse'
+              example: { passed: true }
+        '400':
+          description: Passing on yourself
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    delete:
+      summary: Undo a pass
+      description: The user can be suggested again. A like is left alone.
+      tags:
+        - User
+        - Interactions
+      operationId: unpassUser
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: Pass undone
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PassResponse'
+              example: { passed: false }
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   blockUser:
     post:
       summary: Block a user
@@ -921,6 +976,12 @@ components:
         liked:
           type: boolean
         connected:
+          type: boolean
+    PassResponse:
+      type: object
+      required: [passed]
+      properties:
+        passed:
           type: boolean
     BlockResponse:
       type: object

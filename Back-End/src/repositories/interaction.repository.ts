@@ -162,6 +162,26 @@ export class InteractionRepository {
 		});
 	}
 
+	/**
+	 * Pass on `passedId` (swipe left): an `is_like = false` row, which hides them from discover
+	 * and touches no counter. An existing like is kept. Idempotent.
+	 */
+	async pass(passerId: string, passedId: string): Promise<void> {
+		await this.pool.query(
+			`INSERT INTO user_likes (liker_id, liked_id, is_like) VALUES ($1, $2, false)
+			 ON CONFLICT (liker_id, liked_id) DO NOTHING`,
+			[passerId, passedId],
+		);
+	}
+
+	/** Undo a pass; a like is left alone. */
+	async unpass(passerId: string, passedId: string): Promise<void> {
+		await this.pool.query(
+			"DELETE FROM user_likes WHERE liker_id = $1 AND liked_id = $2 AND NOT is_like",
+			[passerId, passedId],
+		);
+	}
+
 	/** Remove the caller's like and any match. Returns whether the pair was connected. */
 	async unlike(
 		likerId: string,

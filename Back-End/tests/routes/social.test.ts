@@ -182,6 +182,51 @@ describe("Social features", () => {
 		});
 	});
 
+	describe("pass (swipe left)", () => {
+		const pass = (from: SocialUser, to: SocialUser) =>
+			request(app).post(`/users/${to.id}/pass`).set(bearer(from));
+		const discoverIds = async (user: SocialUser): Promise<string[]> =>
+			(await request(app).get("/users/discover").set(bearer(user)).expect(200)).body.data.map(
+				(u: { id: string }) => u.id,
+			);
+
+		it("hides the user from discover without notifying or counting, and can be undone", async () => {
+			expect(await discoverIds(alice)).toContain(bob.id);
+
+			expect((await pass(alice, bob).expect(200)).body).toEqual({ passed: true });
+			await pass(alice, bob).expect(200);
+			expect(await discoverIds(alice)).not.toContain(bob.id);
+			expect(await countNotificationsAfterQueueDrains(bob.id, "LIKE", alice.id)).toBe(0);
+			const relation = (await view(bob, alice).expect(200)).body.user.relation;
+			expect(relation.likes_me).toBe(false);
+			const counters = await testQuery("SELECT likes_received_count AS n FROM users WHERE id = $1", [bob.id]);
+			expect(counters.rows[0].n).toBe(0);
+
+			const undo = await request(app).delete(`/users/${bob.id}/pass`).set(bearer(alice)).expect(200);
+			expect(undo.body).toEqual({ passed: false });
+			expect(await discoverIds(alice)).toContain(bob.id);
+		});
+
+		it("a later like replaces the pass, and a pass never removes a like", async () => {
+			await pass(alice, bob).expect(200);
+			expect((await like(alice, bob).expect(200)).body).toEqual({ liked: true, connected: false });
+			expect(await waitForNotification(bob.id, "LIKE", alice.id)).not.toHaveLength(0);
+
+			await pass(alice, bob).expect(200);
+			const relation = (await view(alice, bob).expect(200)).body.user.relation;
+			expect(relation.liked_by_me).toBe(true);
+		});
+
+		it("refuses yourself and unknown or malformed ids", async () => {
+			await pass(alice, alice).expect(400);
+			await request(app)
+				.post("/users/00000000-0000-4000-8000-000000000000/pass")
+				.set(bearer(alice))
+				.expect(404);
+			await request(app).post("/users/nope/pass").set(bearer(alice)).expect(404);
+		});
+	});
+
 	describe("block", () => {
 		it("removes likes and the match in both directions and can be undone", async () => {
 			await like(alice, bob).expect(200);

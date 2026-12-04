@@ -140,6 +140,19 @@ export class UserService {
 		return { liked: false, connected: false };
 	}
 
+	/** Swipe left: hide `passedId` from the caller's suggestions. Nobody is notified. */
+	async pass(passerId: string, passedId: string): Promise<{ passed: boolean }> {
+		await this.requireOtherUser(passerId, passedId);
+		await this.interactions.pass(passerId, passedId);
+		return { passed: true };
+	}
+
+	async unpass(passerId: string, passedId: string): Promise<{ passed: boolean }> {
+		await this.requireOtherUser(passerId, passedId);
+		await this.interactions.unpass(passerId, passedId);
+		return { passed: false };
+	}
+
 	async block(blockerId: string, blockedId: string): Promise<{ blocked: boolean }> {
 		await this.requireOtherUser(blockerId, blockedId);
 		await this.interactions.block(blockerId, blockedId);

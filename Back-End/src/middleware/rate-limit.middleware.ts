@@ -16,3 +16,14 @@ export const interactionLimiter = rateLimit({
 		res.locals.user?.id ?? ipKeyGenerator(req.ip ?? "unknown"),
 	message: errorBody("TOO_MANY_REQUESTS", "Too many actions, slow down a little."),
 });
+
+/** Passing (swipe left) is quick and harmless to others, so it gets a looser per-user limit. */
+export const passLimiter = rateLimit({
+	windowMs: 60 * 1000,
+	limit: 90,
+	standardHeaders: true,
+	legacyHeaders: false,
+	keyGenerator: (req: Request, res: Response) =>
+		res.locals.user?.id ?? ipKeyGenerator(req.ip ?? "unknown"),
+	message: errorBody("TOO_MANY_REQUESTS", "Too many actions, slow down a little."),
+});

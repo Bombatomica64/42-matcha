@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "",
   "scripts": {
-    "generate": "openapi-typescript openapi.yaml -o generated/typescript/api-nonextended.ts && cp generated/typescript/api-nonextended.ts ../Back-End/src/generated/typescript/ && cp generated/typescript/api-nonextended.ts ../Front-End/src/types/",
+    "generate": "openapi-typescript --redocly openapi-ts/redocly.yaml && cp generated/typescript/api-nonextended.ts ../Back-End/src/generated/typescript/ && cp generated/typescript/api-nonextended.ts ../Front-End/src/types/",
     "generate:backend": "node scripts/generate-validators.js",
     "validate": "npx @redocly/cli lint openapi.yaml",
     "build": "npm run validate && npm run generate",
