@@ -8,6 +8,7 @@ import {
 	type ElementRef,
 	inject,
 	input,
+	linkedSignal,
 	signal,
 	viewChild,
 } from "@angular/core";
@@ -38,6 +39,8 @@ interface Flying {
 	decision: Decision;
 	dx: number;
 	dy: number;
+	/** The photo on show when the decision was made, so the card leaves as it was seen. */
+	photoIndex: number;
 }
 
 /** How far (px) a card must travel before letting go counts as a decision. */
@@ -52,7 +55,7 @@ const BURST_ANGLES = [20, 78, 138, 200, 260, 320] as const;
 
 /**
  * Discover as a deck: drag the top card right to like, left to pass. The buttons and the arrow
- * keys do the same, so nobody needs to drag. A like that connects opens the match dialog.
+ * keys do the same, so nobody needs to drag; up and down flip photos and Z takes back a pass. A like that connects opens the match dialog.
  */
 @Component({
 	selector: "app-swipe-deck",
@@ -73,8 +76,9 @@ const BURST_ANGLES = [20, 78, 138, 200, 260, 320] as const;
 			tabindex="0"
 			role="group"
 			aria-roledescription="card deck"
-			[attr.aria-label]="top() ? 'Suggested profile: ' + top()!.first_name + '. Left arrow passes, right arrow likes.' : 'Suggested profiles'"
-			aria-keyshortcuts="ArrowLeft ArrowRight"
+			#deck
+			[attr.aria-label]="top() ? 'Suggested profile: ' + top()!.first_name + '. Left arrow passes, right arrow likes, up and down arrows change the photo, Z undoes the last pass.' : 'Suggested profiles'"
+			aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Z"
 			(keydown)="onKey($event)"
 		>
 			@for (user of stack(); track user.id; let i = $index) {
@@ -93,7 +97,7 @@ const BURST_ANGLES = [20, 78, 138, 200, 260, 320] as const;
 					(pointerup)="i === 0 && onPointerUp($event)"
 					(pointercancel)="i === 0 && cancelDrag()"
 				>
-					<ng-container *ngTemplateOutlet="face; context: { $implicit: user, eager: i < 2, isTop: i === 0 }" />
+					<ng-container *ngTemplateOutlet="face; context: { $implicit: user, eager: i < 2, isTop: i === 0, photoIndex: i === 0 ? activePhotoIndex() : 0 }" />
 					@if (i === 0) {
 						<span class="stamp like" aria-hidden="true" [style.opacity]="likeOpacity()">
 							<app-icon name="heart" [size]="18" [filled]="true" /> Like
@@ -112,7 +116,7 @@ const BURST_ANGLES = [20, 78, 138, 200, 260, 320] as const;
 					[style.--rot]="f.dx / 18 + 'deg'"
 					aria-hidden="true"
 				>
-					<ng-container *ngTemplateOutlet="face; context: { $implicit: f.user, eager: true, isTop: false }" />
+					<ng-container *ngTemplateOutlet="face; context: { $implicit: f.user, eager: true, isTop: false, photoIndex: f.photoIndex }" />
 					@if (f.decision === "like") {
 						<span class="stamp like stamped"><app-icon name="heart" [size]="18" [filled]="true" /> Like</span>
 					} @else {
@@ -146,7 +150,7 @@ const BURST_ANGLES = [20, 78, 138, 200, 260, 320] as const;
 					class="btn round pass"
 					[attr.aria-label]="'Pass on ' + user.first_name"
 					title="Pass (left arrow)"
-					(click)="decide('pass')"
+					(click)="decide('pass'); refocusDeck()"
 				>
 					<app-icon name="x" [size]="28" />
 				</button>
@@ -158,7 +162,7 @@ const BURST_ANGLES = [20, 78, 138, 200, 260, 320] as const;
 						[class.pulsing]="likePulse()"
 						[attr.aria-label]="'Like ' + user.first_name"
 						title="Like (right arrow)"
-						(click)="decide('like')"
+						(click)="decide('like'); refocusDeck()"
 					>
 						<app-icon name="heart" [size]="28" [filled]="true" />
 					</button>
@@ -180,7 +184,7 @@ const BURST_ANGLES = [20, 78, 138, 200, 260, 320] as const;
 		}
 		@if (lastPassed(); as passed) {
 			<p class="undo">
-				<button type="button" class="btn ghost small" (click)="undoPass()">
+				<button type="button" class="btn ghost small" (click)="undoPass(); refocusDeck()">
 					<app-icon name="undo" [size]="16" /> Undo pass on {{ passed.first_name }}
 				</button>
 			</p>
@@ -256,9 +260,9 @@ const BURST_ANGLES = [20, 78, 138, 200, 260, 320] as const;
 			}
 		</dialog>
 
-		<ng-template #face let-user let-eager="eager" let-isTop="isTop">
+		<ng-template #face let-user let-eager="eager" let-isTop="isTop" let-photoIndex="photoIndex">
 			@let photos = photosFor(user);
-			@let idx = isTop ? activePhotoIndex() : 0;
+			@let idx = photoIndex < photos.length ? photoIndex : 0;
 			@let src = photos[idx] ?? null;
 			<div class="photo" [class.has-gallery]="isTop && photos.length > 1">
 				@if (src) {
@@ -662,9 +666,14 @@ const BURST_ANGLES = [20, 78, 138, 200, 260, 320] as const;
 				line-height: 1.4;
 			}
 		}
+		/* The keys only work while the deck has focus, so the hints show only then. */
 		@media (hover: hover) and (pointer: fine) {
 			.key-hints {
 				display: flex;
+				visibility: hidden;
+			}
+			.deck:focus ~ .key-hints {
+				visibility: visible;
 			}
 		}
 		.undo {
@@ -875,7 +884,6 @@ export class SwipeDeck {
 	private pulseTimer: ReturnType<typeof setTimeout> | undefined;
 	protected readonly returningId = signal<string | null>(null);
 	private returnTimer: ReturnType<typeof setTimeout> | undefined;
-	private readonly photoIndex = signal(0);
 
 	protected readonly drag = signal<Drag | null>(null);
 	protected readonly flying = signal<Flying | null>(null);
@@ -886,6 +894,7 @@ export class SwipeDeck {
 	protected readonly actionError = signal<string | null>(null);
 	protected readonly announcement = signal("");
 
+	private readonly deck = viewChild.required<ElementRef<HTMLElement>>("deck");
 	private readonly matchDialog = viewChild.required<ElementRef<HTMLDialogElement>>("matchDialog");
 
 	/** The top card and the one peeking under it. */
@@ -895,6 +904,8 @@ export class SwipeDeck {
 		const u = this.top();
 		return u ? this.photosFor(u) : [];
 	});
+	/** The photo on show on the top card; back to the first whenever a new card reaches the top. */
+	private readonly photoIndex = linkedSignal({ source: () => this.top()?.id, computation: () => 0 });
 	protected readonly activePhotoIndex = computed(() => {
 		const count = this.topPhotos().length;
 		return count > 0 ? Math.min(this.photoIndex(), count - 1) : 0;
@@ -923,10 +934,6 @@ export class SwipeDeck {
 
 	constructor() {
 		effect(() => {
-			this.top()?.id;
-			this.photoIndex.set(0);
-		});
-		effect(() => {
 			const dialog = this.matchDialog().nativeElement;
 			if (this.match() && !dialog.open) dialog.showModal();
 		});
@@ -953,6 +960,11 @@ export class SwipeDeck {
 		const count = this.topPhotos().length;
 		if (count <= 1) return;
 		this.photoIndex.update((i) => (i + delta + count) % count);
+	}
+
+	/** After a button press, hand focus back to the deck so the arrow keys keep working. */
+	protected refocusDeck(): void {
+		this.deck().nativeElement.focus({ preventScroll: true });
 	}
 
 	protected onPointerDown(event: PointerEvent): void {
@@ -1017,13 +1029,14 @@ export class SwipeDeck {
 	}
 
 	protected async decide(decision: Decision): Promise<void> {
+		const photoIndex = this.activePhotoIndex();
 		const user = this.queue().take();
 		if (!user) return;
 		const d = this.drag();
 		this.drag.set(null);
 		// A decision during the previous card's fly-out replaces that animation instead of being lost.
 		clearTimeout(this.flyTimer);
-		this.flying.set({ user, decision, dx: d?.dx ?? 0, dy: d?.dy ?? 0 });
+		this.flying.set({ user, decision, dx: d?.dx ?? 0, dy: d?.dy ?? 0, photoIndex });
 		this.flyTimer = setTimeout(() => this.flying.set(null), FLY_MS);
 		this.actionError.set(null);
 		this.needsPhoto.set(false);

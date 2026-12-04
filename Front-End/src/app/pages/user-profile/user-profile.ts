@@ -157,7 +157,7 @@ type Action = "like" | "block" | "report" | "chat";
 										<img
 											[src]="src"
 											[alt]="u.first_name + ', photo ' + (i + 1)"
-											[attr.loading]="i < 3 ? 'eager' : 'lazy'"
+											loading="lazy"
 										/>
 									</button>
 								</li>
@@ -258,39 +258,40 @@ type Action = "like" | "block" | "report" | "chat";
 			(keydown)="onLightboxKey($event)"
 			(close)="lightboxIndex.set(null)"
 		>
-			@if (lightboxPhoto(); as src) {
-				<div class="lightbox-frame">
-					<header class="lightbox-bar">
-						<span class="lightbox-count">{{ (lightboxIndex() ?? 0) + 1 }} / {{ gallery().length }}</span>
-						<button type="button" class="btn ghost icon-only small" aria-label="Close photo" (click)="closeLightbox()">
-							<app-icon name="x" [size]="18" />
+			<!-- The frame is always rendered so showModal() can move focus straight to Close. -->
+			<div class="lightbox-frame">
+				<header class="lightbox-bar">
+					<span class="lightbox-count">{{ (lightboxIndex() ?? 0) + 1 }} / {{ gallery().length }}</span>
+					<button type="button" class="btn ghost icon-only small" aria-label="Close photo" (click)="closeLightbox()">
+						<app-icon name="x" [size]="18" />
+					</button>
+				</header>
+				<div class="lightbox-stage">
+					@if (gallery().length > 1) {
+						<button
+							type="button"
+							class="btn icon-only lightbox-nav prev"
+							aria-label="Previous photo"
+							(click)="stepLightbox(-1)"
+						>
+							<app-icon name="back" [size]="18" />
 						</button>
-					</header>
-					<div class="lightbox-stage">
-						@if (gallery().length > 1) {
-							<button
-								type="button"
-								class="btn icon-only lightbox-nav prev"
-								aria-label="Previous photo"
-								(click)="stepLightbox(-1)"
-							>
-								<app-icon name="back" [size]="18" />
-							</button>
-						}
+					}
+					@if (lightboxPhoto(); as src) {
 						<img [src]="src" [alt]="(user()?.first_name ?? 'User') + ', photo ' + ((lightboxIndex() ?? 0) + 1)" />
-						@if (gallery().length > 1) {
-							<button
-								type="button"
-								class="btn icon-only lightbox-nav next"
-								aria-label="Next photo"
-								(click)="stepLightbox(1)"
-							>
-								<app-icon name="back" [size]="18" />
-							</button>
-						}
-					</div>
+					}
+					@if (gallery().length > 1) {
+						<button
+							type="button"
+							class="btn icon-only lightbox-nav next"
+							aria-label="Next photo"
+							(click)="stepLightbox(1)"
+						>
+							<app-icon name="back" [size]="18" />
+						</button>
+					}
 				</div>
-			}
+			</div>
 		</dialog>
 
 		<dialog #reportDialog aria-labelledby="report-title" (close)="reportClosed()">
@@ -463,7 +464,8 @@ type Action = "like" | "block" | "report" | "chat";
 		.lightbox {
 			inline-size: min(calc(100vw - 2rem), 48rem);
 			max-block-size: calc(100dvh - 2rem);
-			padding: var(--space-3);
+			/* No padding: a click on the dialog itself is then always a click on the backdrop. */
+			padding: 0;
 
 			&[open] {
 				animation: lightbox-in 220ms var(--ease-out);
@@ -478,6 +480,7 @@ type Action = "like" | "block" | "report" | "chat";
 		.lightbox-frame {
 			display: grid;
 			gap: var(--space-2);
+			padding: var(--space-3);
 		}
 		.lightbox-bar {
 			display: flex;
