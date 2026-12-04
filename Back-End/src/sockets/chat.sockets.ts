@@ -1,262 +1,190 @@
+/**
+ * The /chat namespace. Every join and every message is checked against the database through
+ * ChatService: only members of a room whose pair is still connected (match, no block) may use it,
+ * so an unlike or a block cuts the chat off immediately.
+ */
 import type { components } from "@generated/typescript/api";
-import { toSelfUser } from "@mappers/user.mapper";
 import { ChatMessageRepository } from "@repositories/chatMessage.repository";
 import { ChatRoomRepository } from "@repositories/chatRoom.repository";
-import { UserRepository } from "@repositories/user.repository";
-import { decodeJwt, verifyJwt } from "@utils/jwt";
+import { ChatService } from "@services/chat.services";
+import { HttpError, isUuid } from "@utils/http";
+import { NotificationEmitter } from "@utils/notification-emitter";
 import type { Server, Socket } from "socket.io";
 import { pool } from "../database";
 import { logger } from "../server";
-
-const chatMessageRepo = new ChatMessageRepository(pool);
-const chatRoomRepo = new ChatRoomRepository(pool);
-const userRepo = new UserRepository(pool);
-
-// Augment Socket type to include authenticated user info (runtime only)
+import { authenticateSocket, userRoom } from "./connection.socket";
+import { getIO } from "./init.socket";
 
 type ChatMessage = components["schemas"]["ChatMessage"];
-type NewChatMessagePayload =
-	| {
-			chat_room_id: string;
-			message_type: "text";
-			content: string;
-			media_filename?: string;
-			media_file_path?: string;
-			media_file_size?: number;
-			media_mime_type?: string;
-			media_duration?: number;
-			thumbnail_path?: string;
-	  }
-	| {
-			chat_room_id: string;
-			message_type: "image" | "video" | "audio";
-			content?: string;
-			media_filename?: string;
-			media_file_path: string;
-			media_file_size?: number;
-			media_mime_type: string;
-			media_duration?: number;
-			thumbnail_path?: string;
-	  };
-type TypingPayload = { roomId: string; isTyping: boolean };
 
-// Register the /chat namespace and its handlers
+const chatService = new ChatService(new ChatRoomRepository(pool), new ChatMessageRepository(pool));
+
+export const MAX_MESSAGE_LENGTH = 2000;
+const chatRoomKey = (roomId: string) => `chat:${roomId}`;
+
+function field(payload: unknown, name: string): unknown {
+	if (typeof payload !== "object" || payload === null) return undefined;
+	return new Map(Object.entries(payload)).get(name);
+}
+
+/** A room id given either as a string or as `{ roomId }`. */
+function roomIdFrom(payload: unknown): string | null {
+	const value = typeof payload === "string" ? payload : field(payload, "roomId");
+	return isUuid(value) ? value : null;
+}
+
+/** A user id given either as a string or as `{ userId }`. */
+function userIdFrom(payload: unknown): string | null {
+	const value = typeof payload === "string" ? payload : field(payload, "userId");
+	return isUuid(value) ? value : null;
+}
+
+type ParsedMessage = { roomId: string; message: Partial<ChatMessage> } | { error: string };
+
+const MEDIA_TYPES = ["image", "video", "audio"] as const;
+
+/** Validate a `message` payload into the columns to store. */
+export function parseChatMessage(payload: unknown): ParsedMessage {
+	const roomId = field(payload, "chat_room_id");
+	if (!isUuid(roomId)) return { error: "chat_room_id is required" };
+	const type = field(payload, "message_type") ?? "text";
+	const content = field(payload, "content");
+	if (content !== undefined && typeof content !== "string") {
+		return { error: "content must be a string" };
+	}
+	if (typeof content === "string" && content.length > MAX_MESSAGE_LENGTH) {
+		return { error: `content must be at most ${MAX_MESSAGE_LENGTH} characters` };
+	}
+
+	if (type === "text") {
+		if (!content || content.trim().length === 0) {
+			return { error: "content is required for text messages" };
+		}
+		return { roomId, message: { message_type: "text", content: content.trim() } };
+	}
+
+	const mediaType = MEDIA_TYPES.find((t) => t === type);
+	if (!mediaType) return { error: "message_type must be text, image, video or audio" };
+	const path = field(payload, "media_file_path");
+	const mime = field(payload, "media_mime_type");
+	if (typeof path !== "string" || typeof mime !== "string") {
+		return { error: "media_file_path and media_mime_type are required for media messages" };
+	}
+	if (!mime.startsWith(`${mediaType}/`)) {
+		return { error: `media_mime_type must start with ${mediaType}/` };
+	}
+	return {
+		roomId,
+		message: {
+			message_type: mediaType,
+			content: typeof content === "string" ? content : undefined,
+			media_file_path: path,
+			media_mime_type: mime,
+		},
+	};
+}
+
+/** Push a message stored over REST to the sockets in its room (no-op without Socket.IO). */
+export function emitNewMessage(roomId: string, message: ChatMessage): void {
+	try {
+		getIO().of("/chat").to(chatRoomKey(roomId)).emit("newMessage", message);
+	} catch (error) {
+		logger.debug({ err: error }, "[chat] Socket.IO not running; message not pushed");
+	}
+}
+
+function emitError(socket: Socket, error: unknown) {
+	if (error instanceof HttpError) {
+		socket.emit("error", { code: error.code, message: error.message });
+		return;
+	}
+	logger.error({ err: error, userId: socket.userId }, "[chat] handler failed");
+	socket.emit("error", { code: "SERVER_ERROR", message: "Something went wrong" });
+}
+
 export function registerChatNamespace(io: Server) {
 	const nsp = io.of("/chat");
 
-	nsp.use(async (socket, next) => {
-		try {
-			// Prefer Authorization bearer, then auth.token, then access_token cookie
-			const authHeader = socket.handshake.headers?.authorization;
-			let token: string | undefined;
-			if (typeof authHeader === "string" && authHeader.toLowerCase().startsWith("bearer ")) {
-				token = authHeader.substring(7).trim();
-			} else if (typeof socket.handshake.auth?.token === "string") {
-				token = socket.handshake.auth.token;
-			} else if (typeof socket.handshake.headers.cookie === "string") {
-				const m = /(?:^|; )access_token=([^;]+)/.exec(socket.handshake.headers.cookie);
-				if (m) token = decodeURIComponent(m[1]);
-			}
-			if (!token) {
-				return next(new Error("Unauthorized"));
-			}
-			const decoded = decodeJwt(token);
-			if (!decoded || decoded.type !== "access" || !decoded.userId) {
-				return next(new Error("Invalid token"));
-			}
-			// Expiry check
-			if (decoded.exp && Date.now() >= decoded.exp * 1000) {
-				return next(new Error("Token expired"));
-			}
-			// Optionally verify signature fully
-			const verified = await verifyJwt(token);
-			if (!verified) return next(new Error("Token verification failed"));
-			const user = await userRepo.findUserById(decoded.userId);
-			if (!user) return next(new Error("User not found"));
-			socket.userId = decoded.userId;
-			socket.user = toSelfUser(user);
-			return next();
-		} catch (err) {
-			logger.error(`Socket auth error: ${err}`);
-			return next(new Error("Auth error"));
-		}
-	});
-
-	// Ensure chat_rooms table exists (in case init.sql wasn't applied yet)
-	void pool.query("SELECT 1 FROM chat_rooms LIMIT 1").catch(async (e) => {
-		if (/relation "chat_rooms" does not exist/i.test(String(e))) {
-			logger.warn("chat_rooms table missing. Creating minimal schema on the fly.");
-			await pool.query(`CREATE TABLE IF NOT EXISTS chat_rooms (
-				id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-				user1_id UUID REFERENCES users(id) ON DELETE CASCADE,
-				user2_id UUID REFERENCES users(id) ON DELETE CASCADE,
-				created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-			)`);
-		}
+	nsp.use((socket, next) => {
+		void authenticateSocket(socket, next);
 	});
 
 	nsp.on("connection", (socket: Socket) => {
-		logger.info(`User ${socket.userId ?? "unknown"} connected to /chat namespace (${socket.id})`);
+		logger.info(`User ${socket.userId} connected to /chat (${socket.id})`);
+		socket.join(userRoom(socket.userId));
 
-		if (socket.userId) {
-			// personal room
-			socket.join(`user_${socket.userId}`);
-		}
-
-		// Safe welcome message
-		const s = socket as Socket & { userId?: string; user?: { first_name?: string } };
-		socket.emit("system", {
-			message: `Welcome ${s.user?.first_name ? s.user.first_name : ""}`.trim() || "Welcome!",
-			timestamp: new Date().toISOString(),
-			userId: "system",
-		});
-
-		// Join a chat room by ID (server validates membership)
-		socket.on("join", async (payload: string | { roomId: string }) => {
-			const roomId = typeof payload === "string" ? payload : payload?.roomId;
-			if (!roomId) return;
-			if (!socket.userId) {
-				socket.emit("error", { code: "UNAUTH", message: "Not authenticated" });
+		socket.on("join", async (payload: unknown) => {
+			const roomId = roomIdFrom(payload);
+			if (!roomId) {
+				socket.emit("error", { code: "BAD_REQUEST", message: "roomId is required" });
 				return;
 			}
-			// Validate once against DB
-			const allowed = await chatRoomRepo.userIsInRoom(socket.userId, roomId).catch(() => false);
-			if (!allowed) {
-				socket.emit("error", { code: "FORBIDDEN", message: "You are not a member of this chat" });
-				return;
+			try {
+				await chatService.requireUsableRoom(roomId, socket.userId);
+				await socket.join(chatRoomKey(roomId));
+				socket.emit("joined", { roomId });
+			} catch (error) {
+				emitError(socket, error);
 			}
-			await socket.join(`chat:${roomId}`);
-			logger.info(`User ${socket.userId} joined chat room ${roomId}`);
-			socket.emit("joined", { roomId });
-			socket.emit("system", { roomId, message: `Joined room ${roomId}` });
 		});
 
-		// Join (or create) a 1:1 chat by peer user id
-		socket.on("join:withUser", async (payload: string | { userId: string }) => {
-			const peerUserId = typeof payload === "string" ? payload : payload?.userId;
-			if (!peerUserId) {
+		socket.on("join:withUser", async (payload: unknown) => {
+			const peerId = userIdFrom(payload);
+			if (!peerId) {
 				socket.emit("error", { code: "BAD_REQUEST", message: "userId is required" });
 				return;
 			}
-			if (!socket.userId) {
-				socket.emit("error", { code: "UNAUTH", message: "Not authenticated" });
-				return;
-			}
-
-			// Find or create the room for the two users
-			let room = await chatRoomRepo.findByUserIds(socket.userId, peerUserId);
-			if (!room) {
-				room = await chatRoomRepo.createChatRoom(socket.userId, peerUserId);
-				if (!room) {
-					socket.emit("error", { code: "SERVER_ERROR", message: "Unable to create chat room" });
-					return;
-				}
-			}
-
-			await socket.join(`chat:${room.id}`);
-			logger.info(`User ${socket.userId} joined 1:1 chat room ${room.id} with ${peerUserId}`);
-			socket.emit("joined", { roomId: room.id });
-			socket.emit("system", { roomId: room.id, message: `Joined room ${room.id}` });
-
-			// Optionally nudge the peer to join if online
-			socket
-				.to(`user_${peerUserId}`)
-				.emit("chat:invite", { roomId: room.id, fromUserId: socket.userId });
-		});
-
-		// Leave a chat room
-		socket.on("leave", async (roomId: string) => {
-			if (!roomId) return;
-			await socket.leave(`chat:${roomId}`);
-			logger.info(`User ${socket.userId} left chat room ${roomId}`);
-			socket.emit("system", { roomId, message: `Left room ${roomId}` });
-		});
-
-		// Send a message to a chat room
-		socket.on("message", async (payload: NewChatMessagePayload) => {
-			const p = payload as NewChatMessagePayload;
-			if (!p) {
-				socket.emit("error", { code: "BAD_REQUEST", message: "Missing payload" });
-				return;
-			}
-
-			const { chat_room_id } = p;
-			if (!chat_room_id) {
-				socket.emit("error", { code: "BAD_REQUEST", message: "chat_room_id is required" });
-				return;
-			}
-
-			// Membership cache check (no DB call): user must have joined the room first
-			const roomKey = `chat:${chat_room_id}`;
-			if (!socket.rooms.has(roomKey)) {
-				socket.emit("error", {
-					code: "FORBIDDEN",
-					message: "Join the room before sending messages",
+			try {
+				const room = await chatService.getRoomWithUser(socket.userId, peerId);
+				await socket.join(chatRoomKey(room.id));
+				socket.emit("joined", { roomId: room.id });
+				socket.to(userRoom(peerId)).emit("chat:invite", {
+					roomId: room.id,
+					fromUserId: socket.userId,
 				});
-				return;
+			} catch (error) {
+				emitError(socket, error);
 			}
-
-			// Validate per message type
-			if (p.message_type === "text") {
-				if (!p.content || p.content.trim().length === 0) {
-					socket.emit("error", {
-						code: "BAD_REQUEST",
-						message: "content is required for text messages",
-					});
-					return;
-				}
-			} else {
-				// image / video / audio
-				if (!p.media_file_path || !p.media_mime_type) {
-					socket.emit("error", {
-						code: "BAD_REQUEST",
-						message: "media_file_path and media_mime_type are required for media messages",
-					});
-					return;
-				}
-				const expectedPrefix =
-					p.message_type === "image" ? "image/" : p.message_type === "video" ? "video/" : "audio/";
-				if (!p.media_mime_type.startsWith(expectedPrefix)) {
-					socket.emit("error", {
-						code: "BAD_REQUEST",
-						message: `media_mime_type must start with ${expectedPrefix}`,
-					});
-					return;
-				}
-			}
-
-			// Build entity to persist (server sets sender_id)
-			const toCreate: Partial<ChatMessage> = {
-				chat_room_id,
-				sender_id: socket.userId,
-				message_type: p.message_type,
-				content: p.content,
-				media_filename: "media_filename" in p ? p.media_filename : undefined,
-				media_file_path: "media_file_path" in p ? p.media_file_path : undefined,
-				media_file_size: "media_file_size" in p ? p.media_file_size : undefined,
-				media_mime_type: "media_mime_type" in p ? p.media_mime_type : undefined,
-				media_duration: "media_duration" in p ? p.media_duration : undefined,
-				thumbnail_path: "thumbnail_path" in p ? p.thumbnail_path : undefined,
-			};
-
-			const created = await chatMessageRepo.create(toCreate as Partial<ChatMessage>);
-			logger.info(`Chat message created ${created.id} in room ${chat_room_id} by ${socket.userId}`);
-
-			// Broadcast to others and also echo to sender so UI can show their own message without refetch
-			socket.to(roomKey).emit("newMessage", created);
-			socket.emit("newMessage", created);
-			// Separate lightweight ack still available if client wants delivery confirmation
-			socket.emit("ack", { id: created.id, chat_room_id });
 		});
 
-		// Typing indicator
-		socket.on("typing", (payload: TypingPayload) => {
-			const { roomId, isTyping } = payload ?? { roomId: "", isTyping: false };
+		socket.on("leave", async (payload: unknown) => {
+			const roomId = roomIdFrom(payload);
 			if (!roomId) return;
-			if (!socket.rooms.has(`chat:${roomId}`)) return;
-			socket
-				.to(`chat:${roomId}`)
-				.emit("userTyping", { userId: socket.userId, isTyping: !!isTyping });
+			await socket.leave(chatRoomKey(roomId));
+		});
+
+		socket.on("message", async (payload: unknown) => {
+			const parsed = parseChatMessage(payload);
+			if ("error" in parsed) {
+				socket.emit("error", { code: "BAD_REQUEST", message: parsed.error });
+				return;
+			}
+			const key = chatRoomKey(parsed.roomId);
+			try {
+				// Checked on every message: the pair may have been unliked or blocked since joining.
+				const { message, recipientId } = await chatService.sendMessage(
+					parsed.roomId,
+					socket.userId,
+					parsed.message,
+				);
+				if (!socket.rooms.has(key)) await socket.join(key);
+				socket.to(key).emit("newMessage", message);
+				socket.emit("newMessage", message);
+				socket.emit("ack", { id: message.id, chat_room_id: parsed.roomId });
+				await NotificationEmitter.message(recipientId, socket.userId, parsed.roomId, message.id);
+			} catch (error) {
+				if (error instanceof HttpError) await socket.leave(key);
+				emitError(socket, error);
+			}
+		});
+
+		socket.on("typing", (payload: unknown) => {
+			const roomId = roomIdFrom(payload);
+			if (!roomId || !socket.rooms.has(chatRoomKey(roomId))) return;
+			socket.to(chatRoomKey(roomId)).emit("userTyping", {
+				userId: socket.userId,
+				isTyping: field(payload, "isTyping") === true,
+			});
 		});
 	});
 }

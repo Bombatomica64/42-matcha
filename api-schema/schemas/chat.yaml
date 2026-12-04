@@ -7,7 +7,8 @@ info:
 paths:
   userChat:
     get:
-      summary: Get all the chats of a user
+      summary: The caller's usable chat rooms
+      description: Rooms whose two users are connected (a match and no block), newest first.
       security:
         - bearerAuth: []
       operationId: getUserChats
@@ -68,6 +69,14 @@ paths:
               example:
                 error: "Unauthorized access"
                 message: "You must be logged in to access this resource"
+        '403':
+          description: |
+            FORBIDDEN when the caller is not a member of the room, NOT_CONNECTED when the two
+            users are no longer connected (unliked or blocked). Chat needs a connection.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
         '404':
           description: Chat room not found
           content:
@@ -137,6 +146,14 @@ paths:
                 error: "Unauthorized access"
                 message: "You must be logged in to access this resource"
                 code: "UNAUTHORIZED"
+        '403':
+          description: |
+            FORBIDDEN when the caller is not a member of the room, NOT_CONNECTED when the two
+            users are no longer connected (unliked or blocked). Chat needs a connection.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
         '404':
           description: Chat room not found
           content:
@@ -147,6 +164,60 @@ paths:
                 error: "Chat room not found"
                 message: "The specified chat room does not exist"
                 code: "NOT_FOUND"
+    post:
+      summary: Send a text message
+      description: |
+        Same rules as the Socket.IO `message` event: only between connected users. Stores the
+        message, pushes `newMessage` to the room and notifies MESSAGE to the recipient.
+      security:
+        - bearerAuth: []
+      operationId: sendChatMessage
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content:
+                  type: string
+                  minLength: 1
+                  maxLength: 2000
+      responses:
+        '201':
+          description: The stored message
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatMessage'
+        '400':
+          description: Empty or too long message
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: |
+            FORBIDDEN when the caller is not a member of the room, NOT_CONNECTED when the two
+            users are no longer connected (unliked or blocked). Chat needs a connection.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: Chat room not found
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
 
 components: 
   schemas:
@@ -160,6 +231,9 @@ components:
           $ref: './user.yaml#/components/schemas/smallUser'
         small_user2:
           $ref: './user.yaml#/components/schemas/smallUser'
+        connected:
+          type: boolean
+          description: The pair is connected, so the room can be used
         created_at:
           type: string
           format: date-time

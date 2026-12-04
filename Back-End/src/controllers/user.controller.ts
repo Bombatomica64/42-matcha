@@ -1,923 +1,199 @@
-import type { components } from "@generated/typescript/api";
-import { apiUserToDbUser, toPublicUser, toSelfUser } from "@mappers/user.mapper";
-import type { UserService } from "@services/user.services";
-import { parseUuidParam } from "@utils/http";
-import { NotificationEmitter } from "@utils/notification-emitter";
-import { extractPaginationQuery } from "@utils/pagination";
-import { validatePatchRequest, validatePutRequest } from "@utils/user-validation";
-// import { logWithCaller } from "@utils/logger.helper";
+/**
+ * /users. Input is parsed into typed values here; rules live in UserService. Errors are thrown as
+ * HttpError and rendered by the global error handler.
+ */
+import { toSelfUser } from "@mappers/user.mapper";
+import {
+	DISCOVERY_SORTS,
+	type DiscoveryQuery,
+	defaultOrder,
+} from "@repositories/discovery.repository";
+import type { PageRequest, UserService } from "@services/user.services";
+import {
+	badRequest,
+	bodyObject,
+	notFound,
+	optionalEnum,
+	optionalInt,
+	optionalList,
+	optionalNumber,
+	parsePageQuery,
+	parseUuidParam,
+	requireUserId,
+} from "@utils/http";
+import { buildBaseUrl } from "@utils/pagination";
+import { parseProfileUpdate } from "@utils/profile-input";
 import type { Request, Response } from "express";
-import { logger } from "../server";
 
-type ErrorResponse = components["schemas"]["ErrorResponse"];
-type SuccessResponse = components["schemas"]["SuccessResponse"];
-type SuccessfulLikeResponse = components["schemas"]["SuccessfulLikeResponse"];
+export const MAX_REPORT_REASON = 255;
+/** Large enough to mean "anywhere" (the web client sends 100000 for no limit). */
+export const MAX_DISTANCE_KM = 100_000;
+
+/** The query parameters that are echoed into pagination links. */
+function echoQuery(query: Request["query"]): Record<string, string> {
+	const echoed: Record<string, string> = {};
+	for (const [key, value] of Object.entries(query)) {
+		if (typeof value === "string") echoed[key] = value;
+	}
+	return echoed;
+}
+
+/** Shared by discover and search. Search adds an explicit origin (lat, lng) and radius. */
+export function parseDiscoveryQuery(
+	req: Request,
+	viewerId: string,
+	mode: DiscoveryQuery["mode"],
+): DiscoveryQuery {
+	const q = req.query;
+	const { page, limit } = parsePageQuery(q, 20);
+	const sort = optionalEnum("sort", q.sort, DISCOVERY_SORTS) ?? "score";
+	const order = optionalEnum("order", q.order, ["asc", "desc"]) ?? defaultOrder(sort);
+	const ageMin = optionalInt("ageMin", q.ageMin, { min: 18, max: 120 });
+	const ageMax = optionalInt("ageMax", q.ageMax, { min: 18, max: 120 });
+	const minFame = optionalNumber("minFame", q.minFame, { min: 0, max: 5 });
+	const maxFame = optionalNumber("maxFame", q.maxFame, { min: 0, max: 5 });
+	if (ageMin !== undefined && ageMax !== undefined && ageMin > ageMax) {
+		throw badRequest("'ageMin' must be <= 'ageMax'");
+	}
+	if (minFame !== undefined && maxFame !== undefined && minFame > maxFame) {
+		throw badRequest("'minFame' must be <= 'maxFame'");
+	}
+	let maxDistance = optionalNumber("maxDistance", q.maxDistance, { min: 0, max: MAX_DISTANCE_KM });
+	const tags = optionalList("tags", q.tags)?.map((tag) => tag.replace(/^#/, "").toLowerCase());
+
+	let origin: DiscoveryQuery["origin"];
+	if (mode === "search") {
+		const lat = optionalNumber("lat", q.lat, { min: -90, max: 90 });
+		const lng = optionalNumber("lng", q.lng, { min: -180, max: 180 });
+		if ((lat === undefined) !== (lng === undefined)) {
+			throw badRequest("'lat' and 'lng' must be given together");
+		}
+		if (lat !== undefined && lng !== undefined) origin = { lat, lng };
+		const radius = optionalNumber("radius", q.radius, { min: 0, max: MAX_DISTANCE_KM });
+		if (radius !== undefined) maxDistance = Math.min(radius, maxDistance ?? radius);
+	}
+
+	return {
+		viewerId,
+		mode,
+		origin,
+		sort,
+		order,
+		page,
+		limit,
+		ageMin,
+		ageMax,
+		maxDistance,
+		minFame,
+		maxFame,
+		minCommonTags: optionalInt("minCommonTags", q.minCommonTags, { min: 0, max: 1000 }),
+		tags,
+	};
+}
+
 export class UserController {
-	private userService: UserService;
+	constructor(private userService: UserService) {}
 
-	constructor(userService: UserService) {
-		this.userService = userService;
+	private page(req: Request, defaultLimit = 20): PageRequest {
+		const { page, limit } = parsePageQuery(req.query, defaultLimit);
+		return { page, limit, baseUrl: `${buildBaseUrl(req)}${req.path}` };
 	}
 
-	public async getSelf(_req: Request, res: Response): Promise<Response> {
-		const userId = res.locals?.user?.id;
-
-		if (!userId) {
-			const errorResponse: ErrorResponse = {
-				error: "Unauthorized",
-				message: "Authentication required to access this resource",
-				code: "AUTH_REQUIRED",
-			};
-			return res.status(401).json(errorResponse);
-		}
-
-		try {
-			const user = await this.userService.getUserById(userId);
-
-			if (!user) {
-				const errorResponse: ErrorResponse = {
-					error: "Not Found",
-					message: "User profile not found",
-					code: "USER_NOT_FOUND",
-				};
-				return res.status(404).json(errorResponse);
-			}
-			return res.json({ user: toSelfUser(user) });
-		} catch (error) {
-			logger.error(`Failed to get self user: ${userId}, error: ${error}`);
-			const errorResponse: ErrorResponse = {
-				error: "Internal Server Error",
-				message: "Failed to retrieve user profile",
-				code: "SERVER_ERROR",
-			};
-			return res.status(500).json(errorResponse);
-		}
+	public async getSelf(_req: Request, res: Response): Promise<void> {
+		const userId = requireUserId(res);
+		const user = await this.userService.getUserById(userId);
+		if (!user) throw notFound("User profile not found", "USER_NOT_FOUND");
+		res.json({ user: toSelfUser(user) });
 	}
 
-	/**
-	 * Get user by ID
-	 */
+	/** PATCH: any subset of the editable fields (see utils/profile-input). PUT: all of them. */
+	public async updateProfile(req: Request, res: Response): Promise<void> {
+		const userId = requireUserId(res);
+		const update = parseProfileUpdate(req.body, { replace: req.method === "PUT" });
+		const user = await this.userService.updateProfile(userId, update);
+		res.json({ user: toSelfUser(user) });
+	}
+
 	public async getUserById(req: Request, res: Response): Promise<void> {
-		const id = parseUuidParam(req.params.id, "User");
-		const selfUserId = res.locals?.user?.id;
-
-		try {
-			const user = await this.userService.getUserById(id);
-			if (user && selfUserId && selfUserId !== id) {
-				await NotificationEmitter.profileView(id, selfUserId);
-			}
-
-			if (!user) {
-				const errorResponse: ErrorResponse = {
-					error: "Not Found",
-					message: "User not found",
-					code: "USER_NOT_FOUND",
-				};
-				res.status(404).json(errorResponse);
-				return;
-			}
-			res.json({ user: toPublicUser(user) });
-		} catch (error) {
-			logger.error(`Failed to get user by ID: ${id}, error: ${error}`);
-			const errorResponse: ErrorResponse = {
-				error: "Internal Server Error",
-				message: "Failed to retrieve user",
-				code: "SERVER_ERROR",
-			};
-			res.status(500).json(errorResponse);
-		}
+		const viewerId = requireUserId(res);
+		const targetId = parseUuidParam(req.params.id, "User");
+		res.json({ user: await this.userService.viewProfile(viewerId, targetId) });
 	}
 
-	/**
-	 * Patch user profile
-	 */
-	public async patchProfile(req: Request, res: Response): Promise<void> {
-		const userId = res.locals?.user?.id;
-		if (!userId) {
-			const errorResponse: ErrorResponse = {
-				error: "Unauthorized",
-				message: "Authentication required to update profile",
-				code: "AUTH_REQUIRED",
-			};
-			res.status(401).json(errorResponse);
-			return;
-		}
-
-		// Validate the request body
-		const validation = validatePatchRequest(req.body);
-
-		if (!validation.isValid) {
-			const errorResponse: ErrorResponse = {
-				error: "Validation Error",
-				message: "Invalid data provided for profile update",
-				code: "VALIDATION_ERROR",
-				details: { errors: validation.errors },
-			};
-			res.status(400).json(errorResponse);
-			return;
-		}
-
-		try {
-			const updatedUser = await this.userService.updateUser(
-				userId,
-				apiUserToDbUser(validation.cleanedData),
-			);
-
-			if (!updatedUser) {
-				const errorResponse: ErrorResponse = {
-					error: "Not Found",
-					message: "User profile not found",
-					code: "USER_NOT_FOUND",
-				};
-				res.status(404).json(errorResponse);
-				return;
-			}
-
-			// Return User object wrapped in user property to match test expectations
-			res.json({ user: toSelfUser(updatedUser) });
-		} catch (error) {
-			logger.error(`Failed to patch user profile: ${userId}, error: ${error}`);
-			const errorResponse: ErrorResponse = {
-				error: "Internal Server Error",
-				message: "Failed to update profile",
-				code: "SERVER_ERROR",
-			};
-			res.status(500).json(errorResponse);
-		}
+	public async discover(req: Request, res: Response): Promise<void> {
+		const viewerId = requireUserId(res);
+		const query = parseDiscoveryQuery(req, viewerId, "discover");
+		res.json(
+			await this.userService.browse(query, {
+				...this.page(req),
+				query: echoQuery(req.query),
+			}),
+		);
 	}
 
-	/**
-	 * Put (replace) user profile
-	 */
-	public async putProfile(req: Request, res: Response): Promise<void> {
-		const userId = res.locals?.user?.id;
-
-		if (!userId) {
-			const errorResponse: ErrorResponse = {
-				error: "Unauthorized",
-				message: "Authentication required to replace profile",
-				code: "AUTH_REQUIRED",
-			};
-			res.status(401).json(errorResponse);
-			return;
-		}
-
-		// Validate the request body
-		const validation = validatePutRequest(req.body);
-
-		if (!validation.isValid) {
-			const errorResponse: ErrorResponse = {
-				error: "Validation Error",
-				message: "Invalid data provided for profile replacement",
-				code: "VALIDATION_ERROR",
-				details: { errors: validation.errors },
-			};
-			res.status(400).json(errorResponse);
-			return;
-		}
-
-		try {
-			const updatedUser = await this.userService.updateUser(
-				userId,
-				apiUserToDbUser(validation.cleanedData),
-			);
-
-			if (!updatedUser) {
-				const errorResponse: ErrorResponse = {
-					error: "Not Found",
-					message: "User profile not found",
-					code: "USER_NOT_FOUND",
-				};
-				res.status(404).json(errorResponse);
-				return;
-			}
-
-			// Return User object wrapped in user property to match test expectations
-			res.json({ user: toSelfUser(updatedUser) });
-		} catch (error) {
-			logger.error(`Failed to put user profile: ${userId}, error: ${error}`);
-			const errorResponse: ErrorResponse = {
-				error: "Internal Server Error",
-				message: "Failed to replace profile",
-				code: "SERVER_ERROR",
-			};
-			res.status(500).json(errorResponse);
-		}
+	public async search(req: Request, res: Response): Promise<void> {
+		const viewerId = requireUserId(res);
+		const query = parseDiscoveryQuery(req, viewerId, "search");
+		res.json(
+			await this.userService.browse(query, {
+				...this.page(req),
+				query: echoQuery(req.query),
+			}),
+		);
 	}
 
-	/**
-	 * Like/Dislike a person
-	 */
-	public async likeUser(req: Request, res: Response): Promise<void> {
-		const userId = res.locals?.user?.id;
-		const targetUserId = req.params.id;
-
-		if (!userId) {
-			const errorResponse: ErrorResponse = {
-				error: "Unauthorized",
-				message: "Authentication required to like users",
-				code: "AUTH_REQUIRED",
-			};
-			res.status(401).json(errorResponse);
-			return;
-		}
-
-		if (targetUserId === userId) {
-			const errorResponse: ErrorResponse = {
-				error: "Bad Request",
-				message: "Cannot like or dislike yourself",
-				code: "SELF_INTERACTION_FORBIDDEN",
-			};
-			res.status(400).json(errorResponse);
-			return;
-		}
-
-		const { like } = req.body;
-
-		if (typeof like !== "boolean") {
-			const errorResponse: ErrorResponse = {
-				error: "Bad Request",
-				message: "Invalid request body. 'like' field must be a boolean",
-				code: "INVALID_LIKE_VALUE",
-			};
-			res.status(400).json(errorResponse);
-			return;
-		}
-
-		try {
-			// Quick validation: invalid UUID should be treated as not found
-			const uuidRegex =
-				/^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
-			if (!uuidRegex.test(targetUserId)) {
-				const errorResponse: ErrorResponse = {
-					error: "Not Found",
-					message: "User not found",
-					code: "USER_NOT_FOUND",
-				};
-				res.status(404).json(errorResponse);
-				return;
-			}
-
-			// Ensure target user exists before attempting like/dislike
-			const targetUser = await this.userService.getUserById(targetUserId);
-			if (!targetUser) {
-				const errorResponse: ErrorResponse = {
-					error: "Not Found",
-					message: "User not found",
-					code: "USER_NOT_FOUND",
-				};
-				res.status(404).json(errorResponse);
-				return;
-			}
-
-			const result = await this.userService.likeUser(userId, targetUserId, like);
-
-			const successResponse: SuccessfulLikeResponse = {
-				message: like ? "User liked successfully" : "User disliked successfully",
-				isMatch: result.isMatch,
-				matchId: result.matchId,
-				action: like ? "like" : "dislike",
-				targetUserId,
-			};
-			res.status(201).json(successResponse);
-		} catch (error) {
-			logger.error(`Failed to like/dislike user: ${userId} -> ${targetUserId}, error: ${error}`);
-			const errorResponse: ErrorResponse = {
-				error: "Internal Server Error",
-				message: `Failed to ${like ? "like" : "dislike"} user`,
-				code: "LIKE_ACTION_FAILED",
-			};
-			res.status(500).json(errorResponse);
-		}
+	public async like(req: Request, res: Response): Promise<void> {
+		const userId = requireUserId(res);
+		const targetId = parseUuidParam(req.params.id, "User");
+		res.json(await this.userService.like(userId, targetId));
 	}
 
-	/**
-	 * Remove like (unlike a user)
-	 */
-	public async unlikeUser(req: Request, res: Response): Promise<void> {
-		const userId = res.locals?.user?.id;
-		const targetUserId = req.params.id;
-
-		if (!userId) {
-			const errorResponse: ErrorResponse = {
-				error: "Unauthorized",
-				message: "Authentication required to unlike users",
-				code: "AUTH_REQUIRED",
-			};
-			res.status(401).json(errorResponse);
-			return;
-		}
-
-		try {
-			const success = await this.userService.unlikeUser(userId, targetUserId);
-
-			if (success) {
-				res.status(204).send();
-			} else {
-				const errorResponse: ErrorResponse = {
-					error: "Not Found",
-					message: "Like relationship not found",
-					code: "LIKE_NOT_FOUND",
-				};
-				res.status(404).json(errorResponse);
-			}
-		} catch (error) {
-			logger.error(`Failed to unlike user: ${userId} -> ${targetUserId}, error: ${error}`);
-			const errorResponse: ErrorResponse = {
-				error: "Internal Server Error",
-				message: "Failed to remove like",
-				code: "UNLIKE_ACTION_FAILED",
-			};
-			res.status(500).json(errorResponse);
-		}
+	public async unlike(req: Request, res: Response): Promise<void> {
+		const userId = requireUserId(res);
+		const targetId = parseUuidParam(req.params.id, "User");
+		res.json(await this.userService.unlike(userId, targetId));
 	}
 
-	/**
-	 * Get users who liked the specified user (legacy endpoint with ID parameter)
-	 */
-	public async getUserLikes(req: Request, res: Response): Promise<void> {
-		const userId = req.params.id;
-		const currentUserId = res.locals?.user?.id;
-		const page = parseInt(req.query.page as string, 10) || 1;
-		const limit = parseInt(req.query.limit as string, 10) || 20;
-
-		if (!currentUserId) {
-			const errorResponse: ErrorResponse = {
-				error: "Unauthorized",
-				message: "Authentication required to view likes",
-				code: "AUTH_REQUIRED",
-			};
-			res.status(401).json(errorResponse);
-			return;
-		}
-
-		// Users can only see their own likes (privacy)
-		if (userId !== currentUserId) {
-			const errorResponse: ErrorResponse = {
-				error: "Forbidden",
-				message: "You can only view your own likes. Use /users/likes instead.",
-				code: "PRIVACY_VIOLATION",
-			};
-			res.status(403).json(errorResponse);
-			return;
-		}
-
-		try {
-			const result = await this.userService.getUserLikes(userId, page, limit);
-
-			const successResponse: SuccessResponse = {
-				message: "User likes retrieved successfully",
-				data: {
-					likes: result.likes,
-					pagination: result.pagination,
-				},
-			};
-			res.json(successResponse);
-		} catch (error) {
-			logger.error(`Failed to get user likes: ${userId}, error: ${error}`);
-			const errorResponse: ErrorResponse = {
-				error: "Internal Server Error",
-				message: "Failed to retrieve user likes",
-				code: "SERVER_ERROR",
-			};
-			res.status(500).json(errorResponse);
-		}
+	public async block(req: Request, res: Response): Promise<void> {
+		const userId = requireUserId(res);
+		const targetId = parseUuidParam(req.params.id, "User");
+		res.json(await this.userService.block(userId, targetId));
 	}
 
-	/**
-	 * Get blocked users for a user (legacy endpoint with ID parameter)
-	 */
-	public async getBlockedUsers(req: Request, res: Response): Promise<void> {
-		const userId = req.params.id;
-		const currentUserId = res.locals?.user?.id;
-		const page = parseInt(req.query.page as string, 10) || 1;
-		const limit = parseInt(req.query.limit as string, 10) || 20;
-
-		if (!currentUserId) {
-			const errorResponse: ErrorResponse = {
-				error: "Unauthorized",
-				message: "Authentication required to view blocked users",
-				code: "AUTH_REQUIRED",
-			};
-			res.status(401).json(errorResponse);
-			return;
-		}
-
-		// Users can only see their own blocked users (privacy)
-		if (userId !== currentUserId) {
-			const errorResponse: ErrorResponse = {
-				error: "Forbidden",
-				message: "You can only view your own blocked users. Use /users/blocks instead.",
-				code: "PRIVACY_VIOLATION",
-			};
-			res.status(403).json(errorResponse);
-			return;
-		}
-
-		try {
-			const result = await this.userService.getBlockedUsers(userId, page, limit);
-
-			const successResponse: SuccessResponse = {
-				message: "Blocked users retrieved successfully",
-				data: {
-					blocks: result.blocks,
-					pagination: result.pagination,
-				},
-			};
-			res.json(successResponse);
-		} catch (error) {
-			logger.error(`Failed to get blocked users: ${userId}, error: ${error}`);
-			const errorResponse: ErrorResponse = {
-				error: "Internal Server Error",
-				message: "Failed to retrieve blocked users",
-				code: "SERVER_ERROR",
-			};
-			res.status(500).json(errorResponse);
-		}
+	public async unblock(req: Request, res: Response): Promise<void> {
+		const userId = requireUserId(res);
+		const targetId = parseUuidParam(req.params.id, "User");
+		res.json(await this.userService.unblock(userId, targetId));
 	}
 
-	/**
-	 * Block a user
-	 */
-	public async blockUser(req: Request, res: Response): Promise<void> {
-		const currentUserId = res.locals?.user?.id;
-		const targetUserId = req.params.id;
-
-		if (!currentUserId) {
-			const errorResponse: ErrorResponse = {
-				error: "Unauthorized",
-				message: "Authentication required to block users",
-				code: "AUTH_REQUIRED",
-			};
-			res.status(401).json(errorResponse);
-			return;
+	public async report(req: Request, res: Response): Promise<void> {
+		const userId = requireUserId(res);
+		const targetId = parseUuidParam(req.params.id, "User");
+		const body = req.body === undefined ? {} : bodyObject(req.body);
+		const reason = body.reason;
+		if (reason !== undefined && reason !== null && typeof reason !== "string") {
+			throw badRequest("'reason' must be a string");
 		}
-
-		if (targetUserId === currentUserId) {
-			const errorResponse: ErrorResponse = {
-				error: "Bad Request",
-				message: "Cannot block yourself",
-				code: "SELF_BLOCK_FORBIDDEN",
-			};
-			res.status(400).json(errorResponse);
-			return;
+		if (typeof reason === "string" && reason.length > MAX_REPORT_REASON) {
+			throw badRequest(`'reason' must be at most ${MAX_REPORT_REASON} characters`);
 		}
-
-		try {
-			await this.userService.blockUser(currentUserId, targetUserId);
-
-			// According to OpenAPI spec, block should return 204 No Content
-			res.status(204).send();
-		} catch (error) {
-			logger.error(`Failed to block user: ${currentUserId} -> ${targetUserId}, error: ${error}`);
-			const errorResponse: ErrorResponse = {
-				error: "Internal Server Error",
-				message: "Failed to block user",
-				code: "BLOCK_ACTION_FAILED",
-			};
-			res.status(500).json(errorResponse);
-		}
+		const text = typeof reason === "string" && reason.trim() ? reason.trim() : null;
+		const created = await this.userService.report(userId, targetId, text);
+		res.status(created ? 201 : 200).json({ reported: true });
 	}
 
-	/**
-	 * Unblock a user
-	 */
-	public async unblockUser(req: Request, res: Response): Promise<void> {
-		const currentUserId = res.locals?.user?.id;
-		const targetUserId = req.params.id;
-
-		if (!currentUserId) {
-			const errorResponse: ErrorResponse = {
-				error: "Unauthorized",
-				message: "Authentication required to unblock users",
-				code: "AUTH_REQUIRED",
-			};
-			res.status(401).json(errorResponse);
-			return;
-		}
-
-		try {
-			await this.userService.unblockUser(currentUserId, targetUserId);
-
-			// According to OpenAPI spec, unblock should return 204 No Content
-			res.status(204).send();
-		} catch (error) {
-			logger.error(`Failed to unblock user: ${currentUserId} -> ${targetUserId}, error: ${error}`);
-			const errorResponse: ErrorResponse = {
-				error: "Internal Server Error",
-				message: "Failed to unblock user",
-				code: "UNBLOCK_ACTION_FAILED",
-			};
-			res.status(500).json(errorResponse);
-		}
+	public async visitors(req: Request, res: Response): Promise<void> {
+		const userId = requireUserId(res);
+		res.json(await this.userService.visitors(userId, this.page(req)));
 	}
 
-	/**
-	 * Get users matches (legacy endpoint with ID parameter)
-	 */
-	public async getUserMatches(req: Request, res: Response): Promise<void> {
-		const userId = req.params.id;
-		const currentUserId = res.locals?.user?.id;
-		const page = parseInt(req.query.page as string, 10) || 1;
-		const limit = parseInt(req.query.limit as string, 10) || 20;
-
-		if (!currentUserId) {
-			const errorResponse: ErrorResponse = {
-				error: "Unauthorized",
-				message: "Authentication required to access matches",
-				code: "AUTH_REQUIRED",
-			};
-			res.status(401).json(errorResponse);
-			return;
-		}
-
-		// Users can only see their own matches (privacy)
-		if (userId !== currentUserId) {
-			const errorResponse: ErrorResponse = {
-				error: "Forbidden",
-				message: "Forbidden: You can only view your own matches. Use /users/matches instead.",
-				code: "PRIVACY_VIOLATION",
-			};
-			res.status(403).json(errorResponse);
-			return;
-		}
-
-		try {
-			const result = await this.userService.getUserMatches(userId, page, limit);
-
-			const successResponse: SuccessResponse = {
-				message: "Matches retrieved successfully",
-				data: {
-					matches: result.matches,
-					pagination: result.pagination,
-				},
-			};
-			res.status(200).json(successResponse);
-		} catch (error) {
-			logger.error(`Failed to get user matches: ${userId}, error: ${error}`);
-			const errorResponse: ErrorResponse = {
-				error: "Internal Server Error",
-				message: "Failed to fetch matches",
-				code: "SERVER_ERROR",
-			};
-			res.status(500).json(errorResponse);
-		}
+	public async likers(req: Request, res: Response): Promise<void> {
+		const userId = requireUserId(res);
+		res.json(await this.userService.likers(userId, this.page(req)));
 	}
 
-	/**
-	 * Get current user's likes (dedicated endpoint)
-	 */
-	public async getCurrentUserLikes(req: Request, res: Response): Promise<void> {
-		const currentUserId = res.locals?.user?.id;
-		const type = (req.query.type as "given" | "received" | "mutual") || "received";
-		const page = parseInt(req.query.page as string, 10) || 1;
-		const limit = parseInt(req.query.limit as string, 10) || 20;
-
-		if (!currentUserId) {
-			const errorResponse: ErrorResponse = {
-				error: "Unauthorized",
-				message: "Authentication required to access likes",
-				code: "AUTH_REQUIRED",
-			};
-			res.status(401).json(errorResponse);
-			return;
-		}
-
-		// Validate type parameter
-		if (!["given", "received", "mutual"].includes(type)) {
-			const errorResponse: ErrorResponse = {
-				error: "Bad Request",
-				message: "Invalid type parameter. Must be 'given', 'received', or 'mutual'",
-				code: "INVALID_PARAMETER",
-			};
-			res.status(400).json(errorResponse);
-			return;
-		}
-
-		try {
-			const result = await this.userService.getCurrentUserLikes(currentUserId, type, page, limit);
-
-			const successResponse: SuccessResponse = {
-				message: "Likes retrieved successfully",
-				data: {
-					type,
-					total: result.total,
-					page: result.pagination.page,
-					totalPages: result.pagination.totalPages,
-					likes: result.likes,
-				},
-			};
-			res.status(200).json(successResponse);
-		} catch (error) {
-			logger.error(`Failed to get current user likes: ${currentUserId}, error: ${error}`);
-			const errorResponse: ErrorResponse = {
-				error: "Internal Server Error",
-				message: "Failed to fetch likes",
-				code: "SERVER_ERROR",
-			};
-			res.status(500).json(errorResponse);
-		}
-	}
-
-	/**
-	 * Get current user's blocked users (dedicated endpoint)
-	 */
-	public async getCurrentUserBlocks(req: Request, res: Response): Promise<void> {
-		const currentUserId = res.locals?.user?.id;
-		const page = parseInt(req.query.page as string, 10) || 1;
-		const limit = parseInt(req.query.limit as string, 10) || 20;
-
-		if (!currentUserId) {
-			const errorResponse: ErrorResponse = {
-				error: "Unauthorized",
-				message: "Authentication required to access blocked users",
-				code: "AUTH_REQUIRED",
-			};
-			res.status(401).json(errorResponse);
-			return;
-		}
-
-		try {
-			const result = await this.userService.getCurrentUserBlocks(currentUserId, page, limit);
-
-			const successResponse: SuccessResponse = {
-				message: "Blocked users retrieved successfully",
-				data: {
-					total: result.total,
-					page: result.pagination.page,
-					totalPages: result.pagination.totalPages,
-					blockedUsers: result.blocks,
-				},
-			};
-			res.status(200).json(successResponse);
-		} catch (error) {
-			logger.error(`Failed to get current user blocks: ${currentUserId}, error: ${error}`);
-			const errorResponse: ErrorResponse = {
-				error: "Internal Server Error",
-				message: "Failed to fetch blocked users",
-				code: "SERVER_ERROR",
-			};
-			res.status(500).json(errorResponse);
-		}
-	}
-
-	/**
-	 * Get current user's matches (dedicated endpoint)
-	 */
-	public async getCurrentUserMatches(req: Request, res: Response): Promise<void> {
-		const currentUserId = res.locals?.user?.id;
-		const page = parseInt(req.query.page as string, 10) || 1;
-		const limit = parseInt(req.query.limit as string, 10) || 20;
-
-		if (!currentUserId) {
-			const errorResponse: ErrorResponse = {
-				error: "Unauthorized",
-				message: "Authentication required to access matches",
-				code: "AUTH_REQUIRED",
-			};
-			res.status(401).json(errorResponse);
-			return;
-		}
-
-		try {
-			const result = await this.userService.getUserMatches(currentUserId, page, limit);
-
-			const successResponse: SuccessResponse = {
-				message: "Matches retrieved successfully",
-				data: {
-					total: result.pagination.total,
-					page: result.pagination.page,
-					totalPages: Math.ceil(result.pagination.total / limit),
-					matches: result.matches,
-				},
-			};
-			res.status(200).json(successResponse);
-		} catch (error) {
-			logger.error(`Failed to get current user matches: ${currentUserId}, error: ${error}`);
-			const errorResponse: ErrorResponse = {
-				error: "Internal Server Error",
-				message: "Failed to fetch matches",
-				code: "SERVER_ERROR",
-			};
-			res.status(500).json(errorResponse);
-		}
-	}
-
-	/**
-	 * Search for users with filters and pagination
-	 */
-	public async searchUsers(req: Request, res: Response): Promise<void> {
-		const currentUserId = res.locals?.user?.id;
-
-		if (!currentUserId) {
-			const errorResponse: ErrorResponse = {
-				error: "Unauthorized",
-				message: "Authentication required to search users",
-				code: "AUTH_REQUIRED",
-			};
-			res.status(401).json(errorResponse);
-			return;
-		}
-
-		try {
-			// Parse and validate query parameters
-			const query = req.query.query as string;
-			const ageMin = req.query.age_min ? parseInt(req.query.age_min as string, 10) : undefined;
-			const ageMax = req.query.age_max ? parseInt(req.query.age_max as string, 10) : undefined;
-			const gender = req.query.gender as string;
-			const location = req.query.location as string;
-			const interests = req.query.interests as string;
-
-			// Use pagination utility instead of manual parsing
-			const pagination = extractPaginationQuery(req);
-
-			// Validate parameters
-			if (ageMin !== undefined && (ageMin < 18 || ageMin > 100)) {
-				const errorResponse: ErrorResponse = {
-					error: "Bad Request",
-					message: "Minimum age must be between 18 and 100",
-					code: "VALIDATION_ERROR",
-				};
-				res.status(400).json(errorResponse);
-				return;
-			}
-
-			if (ageMax !== undefined && (ageMax < 18 || ageMax > 100)) {
-				const errorResponse: ErrorResponse = {
-					error: "Bad Request",
-					message: "Maximum age must be between 18 and 100",
-					code: "VALIDATION_ERROR",
-				};
-				res.status(400).json(errorResponse);
-				return;
-			}
-
-			if (ageMin !== undefined && ageMax !== undefined && ageMin > ageMax) {
-				const errorResponse: ErrorResponse = {
-					error: "Bad Request",
-					message: "Minimum age cannot be greater than maximum age",
-					code: "VALIDATION_ERROR",
-				};
-				res.status(400).json(errorResponse);
-				return;
-			}
-
-			// Parse location if provided
-			let locationCriteria: { lat: number; lng: number; radius?: number } | undefined;
-			if (location) {
-				const [lat, lng, radius] = location.split(",").map(Number);
-				if (!Number.isNaN(lat) && !Number.isNaN(lng)) {
-					locationCriteria = { lat, lng };
-					if (!Number.isNaN(radius) && radius > 0) {
-						locationCriteria.radius = Math.min(radius, 1000); // Max 1000km
-					}
-				}
-			}
-
-			// Parse interests if provided
-			const interestsList = interests
-				? interests
-						.split(",")
-						.map((s) => s.trim())
-						.filter(Boolean)
-				: undefined;
-
-			// Build search criteria
-			const searchCriteria = {
-				query,
-				ageMin,
-				ageMax,
-				gender,
-				location: locationCriteria,
-				interests: interestsList,
-				page: pagination.page,
-				perPage: pagination.limit,
-			};
-
-			// Call the repository search method
-			const result = await this.userService.searchUsers(currentUserId, searchCriteria);
-
-			res.status(200).json({ ...result, data: result.data.map(toPublicUser) });
-		} catch (error) {
-			logger.error(`Failed to search users for: ${currentUserId}, error: ${error}`);
-			const errorResponse: ErrorResponse = {
-				error: "Internal Server Error",
-				message: "Failed to search users",
-				code: "SERVER_ERROR",
-			};
-			res.status(500).json(errorResponse);
-		}
-	}
-
-	/**
-	 * Get discoverable users based on compatibility algorithm
-	 */
-	public async getDiscoverableUsers(req: Request, res: Response): Promise<void> {
-		const currentUserId = res.locals?.user?.id;
-
-		if (!currentUserId) {
-			const errorResponse: ErrorResponse = {
-				error: "Unauthorized",
-				message: "Authentication required to discover users",
-				code: "AUTH_REQUIRED",
-			};
-			res.status(401).json(errorResponse);
-			return;
-		}
-
-		try {
-			// Parse query parameters with page-based pagination
-			const maxDistance = req.query.maxDistance
-				? parseInt(req.query.maxDistance as string, 10)
-				: 10; //10 km default
-			const ageMin = req.query.ageMin
-				? parseInt(req.query.ageMin as string, 10) < 18
-					? 18
-					: parseInt(req.query.ageMin as string, 10)
-				: 18; //18 years default
-			const ageMax = req.query.ageMax
-				? parseInt(req.query.ageMax as string, 10) > 100
-					? 100
-					: parseInt(req.query.ageMax as string, 10)
-				: 100; //100 years default
-			const minFameRating = req.query.minFameRating
-				? parseFloat(req.query.minFameRating as string) < 0
-					? 0
-					: parseFloat(req.query.minFameRating as string)
-				: 0; //0 fame rating default
-
-			// Use pagination utility instead of manual parsing
-			const pagination = extractPaginationQuery(req);
-
-			// Validate parameters
-			if (maxDistance !== undefined && (maxDistance < 1 || maxDistance > 1000000)) {
-				const errorResponse: ErrorResponse = {
-					error: "Bad Request",
-					message: "Max distance must be between 1 and 1000000 kilometers",
-					code: "VALIDATION_ERROR",
-				};
-				res.status(400).json(errorResponse);
-				return;
-			}
-
-			if (ageMin !== undefined && (ageMin < 18 || ageMin > 100)) {
-				const errorResponse: ErrorResponse = {
-					error: "Bad Request",
-					message: "Minimum age must be between 18 and 100",
-					code: "VALIDATION_ERROR",
-				};
-				res.status(400).json(errorResponse);
-				return;
-			}
-
-			if (ageMax !== undefined && (ageMax < 18 || ageMax > 100)) {
-				const errorResponse: ErrorResponse = {
-					error: "Bad Request",
-					message: "Maximum age must be between 18 and 100",
-					code: "VALIDATION_ERROR",
-				};
-				res.status(400).json(errorResponse);
-				return;
-			}
-
-			if (ageMin !== undefined && ageMax !== undefined && ageMin > ageMax) {
-				const errorResponse: ErrorResponse = {
-					error: "Bad Request",
-					message: "Minimum age cannot be greater than maximum age",
-					code: "VALIDATION_ERROR",
-				};
-				res.status(400).json(errorResponse);
-				return;
-			}
-
-			if (minFameRating !== undefined && (minFameRating < 0 || minFameRating > 5)) {
-				const errorResponse: ErrorResponse = {
-					error: "Bad Request",
-					message: "Minimum fame rating must be between 0 and 5",
-					code: "VALIDATION_ERROR",
-				};
-				res.status(400).json(errorResponse);
-				return;
-			}
-
-			const result = await this.userService.getDiscoverableUsers(currentUserId, {
-				maxDistance,
-				ageMin,
-				ageMax,
-				minFameRating,
-				page: pagination.page,
-				limit: pagination.limit,
-			});
-
-			res.status(200).json({ ...result, data: result.data.map(toPublicUser) });
-		} catch (error) {
-			logger.error(`Failed to get discoverable users for: ${currentUserId}, error: ${error}`);
-			const errorResponse: ErrorResponse = {
-				error: "Internal Server Error",
-				message: "Failed to fetch discoverable users",
-				code: "SERVER_ERROR",
-			};
-			res.status(500).json(errorResponse);
-		}
+	public async matches(req: Request, res: Response): Promise<void> {
+		const userId = requireUserId(res);
+		res.json(await this.userService.matches(userId, this.page(req)));
 	}
 }

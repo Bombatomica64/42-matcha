@@ -37,6 +37,12 @@ export const env = {
 
 	BCRYPT_SALT_ROUNDS: Number(process.env.BCRYPT_SALT_ROUNDS) || 12,
 
+	// Approximate location from the login IP (users who never set one). Private and loopback
+	// addresses, and any lookup failure, fall back to this point (default: 42 Firenze).
+	GEOIP_LOOKUP: (process.env.GEOIP_LOOKUP ?? (isTest ? "false" : "true")) === "true",
+	FALLBACK_LOCATION_LAT: Number(process.env.FALLBACK_LOCATION_LAT) || 43.7696,
+	FALLBACK_LOCATION_LNG: Number(process.env.FALLBACK_LOCATION_LNG) || 11.2558,
+
 	GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID || "",
 	GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET || "",
 	GOOGLE_CALLBACK_URL: process.env.GOOGLE_CALLBACK_URL || "/auth/google/callback",

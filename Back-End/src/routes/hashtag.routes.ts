@@ -5,14 +5,14 @@ import { Router as createRouter } from "express";
 
 const hashtagRoutes = (): Router => {
 	const router = createRouter();
-	const hashtagService = new HashtagService();
-	const hashtagController = new HashtagController(hashtagService);
+	const controller = new HashtagController(new HashtagService());
 
-	// GET all hashtags with pagination
-	router.get("/", hashtagController.searchHashtagsByKeyword.bind(hashtagController));
-	router.get("/search", hashtagController.searchHashtagsByKeyword.bind(hashtagController));
-	router.post("/:id", hashtagController.addHashtagToUser.bind(hashtagController));
-	router.delete("/:id", hashtagController.removeHashtagFromUser.bind(hashtagController));
+	router.get("/", controller.list.bind(controller));
+	router.get("/search", controller.search.bind(controller));
+	router.get("/me", controller.mine.bind(controller));
+	router.post("/", controller.createAndAttach.bind(controller));
+	router.post("/:id", controller.attach.bind(controller));
+	router.delete("/:id", controller.detach.bind(controller));
 	return router;
 };
 

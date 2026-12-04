@@ -1,27 +1,40 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "@jest/globals";
 import type { Express } from "express";
 import request from "supertest";
-import type { components, PaginatedResponse } from "../../src/generated/typescript/api";
 import { server } from "../../src/server";
 import { createTestApp } from "../helpers/app.helper";
 import { createUserAndAccessToken } from "../helpers/auth.helper";
-import { clearDatabase, closeTestPool, seedTestData } from "../helpers/database.helper";
+import { clearDatabase, closeTestPool, seedTestData, testQuery } from "../helpers/database.helper";
 
-type Hashtag = components["schemas"]["Hashtag"];
-type PaginatedHashtags = PaginatedResponse<Hashtag>;
-type SuccessResponse = components["schemas"]["SuccessResponse"];
-type ErrorResponse = components["schemas"]["ErrorResponse"];
-
-// Helper guard: error objects can be ErrorResponse or simple { message }
-const hasErrorOrMessage = (obj: unknown): obj is ErrorResponse | { message: string } => {
-	if (!obj || typeof obj !== "object") return false;
-	const rec = obj as Record<string, unknown>;
-	return typeof rec.error === "string" || typeof rec.message === "string";
-};
+interface TagRef {
+	id: number;
+	name: string;
+}
 
 describe("Hashtag Routes", () => {
 	let app: Express;
 	let authToken: string;
+	let userId: string;
+
+	const auth = () => ({ Authorization: `Bearer ${authToken}` });
+
+	async function searchTags(q: string): Promise<TagRef[]> {
+		const response = await request(app)
+			.get("/hashtags/search")
+			.set(auth())
+			.query({ q })
+			.expect(200);
+		return response.body as TagRef[];
+	}
+
+	async function myTags(): Promise<string[]> {
+		const result = await testQuery(
+			`SELECT h.name FROM user_hashtags uh JOIN hashtags h ON h.id = uh.hashtag_id
+			 WHERE uh.user_id = $1 ORDER BY h.name`,
+			[userId],
+		);
+		return result.rows.map((row: { name: string }) => row.name);
+	}
 
 	beforeAll(async () => {
 		app = await createTestApp();
@@ -35,9 +48,7 @@ describe("Hashtag Routes", () => {
 	beforeEach(async () => {
 		await clearDatabase();
 		await seedTestData();
-
-		// Create a test user and generate a valid access token without hitting /auth/login
-		const userAuth = await createUserAndAccessToken({
+		const user = await createUserAndAccessToken({
 			email: "test@example.com",
 			username: "testuser",
 			firstName: "Test",
@@ -46,143 +57,120 @@ describe("Hashtag Routes", () => {
 			birthDate: "1990-01-01",
 			gender: "male",
 		});
-
-		authToken = userAuth.token;
+		authToken = user.token;
+		userId = user.userId;
 	});
 
 	describe("GET /hashtags/search", () => {
-		it("should search hashtags by keyword", async () => {
-			const response = await request(app)
-				.get("/hashtags/search")
-				.set("Authorization", `Bearer ${authToken}`)
-				.query({ query: "travel" })
-				.expect(200);
-
-			const payload = response.body as PaginatedHashtags;
-			expect(payload).toHaveProperty("data");
-			expect(Array.isArray(payload.data)).toBe(true);
-			for (const hashtag of payload.data ?? []) {
-				expect(hashtag).toHaveProperty("id");
-				expect(typeof hashtag.name).toBe("string");
-				expect(hashtag.name.toLowerCase()).toContain("travel");
-			}
+		it("returns up to 10 {id, name} starting with the prefix", async () => {
+			const tags = await searchTags("tra");
+			expect(tags).toEqual([{ id: expect.any(Number), name: "travel" }]);
 		});
 
-		it("should return empty array for non-existent hashtag", async () => {
-			const response = await request(app)
-				.get("/hashtags/search")
-				.set("Authorization", `Bearer ${authToken}`)
-				.query({ q: "nonexistenthashtag" })
-				.expect(200);
-
-			const payload = response.body as PaginatedHashtags;
-			expect(payload).toHaveProperty("data");
-			expect((payload.data ?? []).length).toBe(0);
+		it("ignores a leading # and case", async () => {
+			expect((await searchTags("#MUS")).map((t) => t.name)).toEqual(["music"]);
 		});
 
-		it("should handle missing query parameter (returns paginated list)", async () => {
-			const response = await request(app)
-				.get("/hashtags/search")
-				.set("Authorization", `Bearer ${authToken}`)
-				.expect(200);
-
-			const payload = response.body as PaginatedHashtags;
-			expect(payload).toHaveProperty("data");
-			expect(Array.isArray(payload.data)).toBe(true);
+		it("caps the list at 10", async () => {
+			const names = Array.from({ length: 15 }, (_, i) => `tag${i}`);
+			await testQuery("INSERT INTO hashtags (name) SELECT unnest($1::text[])", [names]);
+			expect(await searchTags("tag")).toHaveLength(10);
 		});
 
-		it("should reject request without authentication", async () => {
-			const response = await request(app)
-				.get("/hashtags/search")
-				.query({ q: "travel" })
-				.expect(401);
+		it("returns an empty array when nothing matches", async () => {
+			expect(await searchTags("zzz")).toEqual([]);
+		});
 
-			const err = response.body as unknown;
-			// Controller returns { message } for unauthorized, while schema shows ErrorResponse in some places
-			expect(hasErrorOrMessage(err)).toBe(true);
+		it("requires authentication", async () => {
+			await request(app).get("/hashtags/search").query({ q: "travel" }).expect(401);
 		});
 	});
 
-	describe("POST /hashtags/:id", () => {
-		it("should add hashtag to user", async () => {
-			// First get a hashtag ID from seeded data
-			const searchResponse = await request(app)
-				.get("/hashtags/search")
-				.set("Authorization", `Bearer ${authToken}`)
-				.query({ q: "travel" });
+	describe("GET /hashtags", () => {
+		it("lists every tag, paginated", async () => {
+			const response = await request(app).get("/hashtags").set(auth()).expect(200);
+			expect(response.body.meta.total_items).toBe(3);
+		});
+	});
 
-			const payload = searchResponse.body as PaginatedHashtags;
-			expect((payload.data ?? []).length).toBeGreaterThan(0);
-			const hashtagId = (payload.data ?? [])[0].id as number;
-
+	describe("POST /hashtags (create or attach)", () => {
+		it("creates a new tag and attaches it", async () => {
 			const response = await request(app)
-				.post(`/hashtags/${hashtagId}`)
-				.set("Authorization", `Bearer ${authToken}`)
+				.post("/hashtags")
+				.set(auth())
+				.send({ name: "#Hiking" })
 				.expect(200);
-
-			const ok = response.body as SuccessResponse;
-			expect(typeof ok.message).toBe("string");
-			expect(ok.message ?? "").toContain("added");
+			expect(response.body).toEqual({ id: expect.any(Number), name: "hiking" });
+			expect(await myTags()).toEqual(["hiking"]);
 		});
 
-		it("should return 404 for non-existent hashtag", async () => {
+		it("reuses an existing tag instead of duplicating it", async () => {
+			const existing = (await searchTags("travel"))[0];
 			const response = await request(app)
-				.post("/hashtags/999999")
-				.set("Authorization", `Bearer ${authToken}`)
-				.expect(404);
-
-			const err = response.body as unknown;
-			expect(hasErrorOrMessage(err)).toBe(true);
+				.post("/hashtags")
+				.set(auth())
+				.send({ name: "travel" })
+				.expect(200);
+			expect(response.body).toEqual(existing);
+			const count = await testQuery(
+				"SELECT COUNT(*)::int AS n FROM hashtags WHERE name = 'travel'",
+			);
+			expect(count.rows[0].n).toBe(1);
+			expect(await myTags()).toEqual(["travel"]);
 		});
 
-		it("should reject request without authentication", async () => {
-			const response = await request(app).post("/hashtags/1").expect(401);
+		it("is idempotent for the same user", async () => {
+			await request(app).post("/hashtags").set(auth()).send({ name: "music" }).expect(200);
+			await request(app).post("/hashtags").set(auth()).send({ name: "music" }).expect(200);
+			expect(await myTags()).toEqual(["music"]);
+		});
 
-			const err = response.body as unknown;
-			expect(hasErrorOrMessage(err)).toBe(true);
+		it.each(["", "has space", "way_too_long_for_a_tag_name_really", "émoji", 42])(
+			"rejects the invalid name %p",
+			async (name) => {
+				const response = await request(app)
+					.post("/hashtags")
+					.set(auth())
+					.send({ name })
+					.expect(400);
+				expect(response.body.error).toBe("INVALID_TAG");
+			},
+		);
+	});
+
+	describe("POST /hashtags/:id", () => {
+		it("attaches an existing tag", async () => {
+			const tag = (await searchTags("travel"))[0];
+			const response = await request(app).post(`/hashtags/${tag.id}`).set(auth()).expect(200);
+			expect(response.body.message).toContain("added");
+			expect(await myTags()).toEqual(["travel"]);
+		});
+
+		it("returns 404 for an unknown tag", async () => {
+			await request(app).post("/hashtags/999999").set(auth()).expect(404);
+		});
+
+		it("requires authentication", async () => {
+			await request(app).post("/hashtags/1").expect(401);
 		});
 	});
 
 	describe("DELETE /hashtags/:id", () => {
-		it("should remove hashtag from user", async () => {
-			// First add a hashtag to the user
-			const searchResponse = await request(app)
-				.get("/hashtags/search")
-				.set("Authorization", `Bearer ${authToken}`)
-				.query({ q: "travel" });
-
-			const payload = searchResponse.body as PaginatedHashtags;
-			const hashtagId = (payload.data ?? [])[0].id as number;
-
-			// Add it first
-			await request(app).post(`/hashtags/${hashtagId}`).set("Authorization", `Bearer ${authToken}`);
-
-			// Then remove it
-			const response = await request(app)
-				.delete(`/hashtags/${hashtagId}`)
-				.set("Authorization", `Bearer ${authToken}`)
-				.expect(200);
-
-			const ok = response.body as SuccessResponse;
-			expect(typeof ok.message).toBe("string");
-			expect(ok.message ?? "").toContain("removed");
+		it("detaches the tag from the caller and keeps the tag", async () => {
+			const tag = (await searchTags("travel"))[0];
+			await request(app).post(`/hashtags/${tag.id}`).set(auth()).expect(200);
+			const response = await request(app).delete(`/hashtags/${tag.id}`).set(auth()).expect(200);
+			expect(response.body.message).toContain("removed");
+			expect(await myTags()).toEqual([]);
+			expect(await searchTags("travel")).toHaveLength(1);
 		});
 
-		it("should return 404 for non-existent hashtag", async () => {
-			const response = await request(app)
-				.delete("/hashtags/999999")
-				.set("Authorization", `Bearer ${authToken}`)
-				.expect(404);
-
-			const err = response.body as unknown;
-			expect(hasErrorOrMessage(err)).toBe(true);
+		it("returns 404 when the tag is not on the profile", async () => {
+			await request(app).delete("/hashtags/999999").set(auth()).expect(404);
 		});
 
-		it("should reject request without authentication", async () => {
-			const response = await request(app).delete("/hashtags/1").expect(401);
-
-			const err = response.body as unknown;
-			expect(hasErrorOrMessage(err)).toBe(true);
+		it("requires authentication", async () => {
+			await request(app).delete("/hashtags/1").expect(401);
 		});
 	});
 });

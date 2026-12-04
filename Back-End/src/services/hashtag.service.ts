@@ -1,56 +1,56 @@
 import type { components, PaginatedResponse } from "@generated/typescript/api";
-import { HashtagRepository } from "@repositories/hashtag.repository";
+import { HashtagRepository, type TagRef } from "@repositories/hashtag.repository";
+import { badRequest } from "@utils/http";
 import { pool } from "../database";
 
 type Hashtag = components["schemas"]["Hashtag"];
 type PaginationRequest = components["schemas"]["PaginationQuery"];
 
+export const TAG_NAME = /^[a-z0-9_]{1,30}$/;
+export const TAG_SEARCH_LIMIT = 10;
+
+/** "#Travel " -> "travel"; anything that is not [a-z0-9_]{1,30} afterwards is a 400. */
+export function normalizeTagName(raw: unknown): string {
+	if (typeof raw !== "string") throw badRequest("'name' is required", "INVALID_TAG");
+	const name = raw.trim().replace(/^#/, "").toLowerCase();
+	if (!TAG_NAME.test(name)) {
+		throw badRequest(
+			"Tag names are 1-30 characters: lower-case letters, digits and _",
+			"INVALID_TAG",
+		);
+	}
+	return name;
+}
+
 export class HashtagService {
-	private hashtagRepository: HashtagRepository;
+	private hashtagRepository = new HashtagRepository(pool);
 
-	constructor() {
-		this.hashtagRepository = new HashtagRepository(pool);
-	}
-
-	/**
-	 * Get hashtags by user ID.
-	 */
-	async getHashtagsByUserId(userId: string): Promise<Hashtag[]> {
-		return this.hashtagRepository.hashtagFindByUserId(userId);
-	}
-
-	/**
-	 * Get all hashtags with pagination.
-	 */
-	async getAllHashtags(
+	async listAll(
 		pagination: PaginationRequest,
 		baseUrl: string,
 	): Promise<PaginatedResponse<Hashtag>> {
-		return this.hashtagRepository.findAllPaginated(pagination, baseUrl);
+		return this.hashtagRepository.listPaginated(pagination, baseUrl);
 	}
 
-	/**
-	 * Search hashtags by keyword.
-	 */
-	async searchHashtagsByKeyword(
-		keyword: string,
-		pagination: PaginationRequest,
-		baseUrl: string,
-	): Promise<PaginatedResponse<Hashtag>> {
-		return this.hashtagRepository.hashtagSearchByKeyword(keyword, pagination, baseUrl);
+	/** Up to 10 tags starting with `prefix` (a leading # is ignored). */
+	async search(prefix: string): Promise<TagRef[]> {
+		const cleaned = prefix.trim().replace(/^#/, "").toLowerCase().slice(0, 30);
+		return this.hashtagRepository.searchByPrefix(cleaned, TAG_SEARCH_LIMIT);
 	}
 
-	/**
-	 * Add a hashtag to a user's profile.
-	 */
-	async addHashtagToUser(userId: string, hashtagId: number): Promise<Hashtag> {
-		return this.hashtagRepository.hashtagAddToUser(userId, hashtagId);
+	async mine(userId: string): Promise<TagRef[]> {
+		return this.hashtagRepository.findByUserId(userId);
 	}
 
-	/**
-	 * Remove a hashtag from a user's profile.
-	 */
-	async removeHashtagFromUser(userId: string, hashtagId: number): Promise<boolean> {
-		return this.hashtagRepository.hashtagRemoveFromUser(userId, hashtagId);
+	async createAndAttach(userId: string, rawName: unknown): Promise<TagRef> {
+		return this.hashtagRepository.createAndAttach(userId, normalizeTagName(rawName));
+	}
+
+	async attach(userId: string, hashtagId: number): Promise<TagRef | null> {
+		return this.hashtagRepository.attach(userId, hashtagId);
+	}
+
+	async detach(userId: string, hashtagId: number): Promise<boolean> {
+		return this.hashtagRepository.detach(userId, hashtagId);
 	}
 }

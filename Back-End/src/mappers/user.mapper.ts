@@ -3,11 +3,8 @@
  * - toPublicUser: any user other than the caller. Never email, password or tokens.
  * - toSelfUser: the caller's own profile, adds email, location_manual, has_profile_picture.
  */
-import type { components } from "@generated/typescript/api";
 import type { Photo } from "@models/photo.entity";
-import type { GeoJsonPoint, LatLng, User, UserUpdate } from "@models/user.entity";
-
-type ApiUser = components["schemas"]["User"];
+import type { LatLng, User } from "@models/user.entity";
 
 export interface PublicUser {
 	id: string;
@@ -20,12 +17,16 @@ export interface PublicUser {
 	gender: User["gender"];
 	sexual_orientation: User["sexual_orientation"];
 	location: LatLng | null;
+	/** From the caller (or the search origin); null when either position is unknown. */
+	distance_km: number | null;
 	fame_rating: number;
 	online_status: boolean;
 	last_seen: string;
 	photos: Photo[];
 	main_photo_url: string | null;
 	hashtags: string[];
+	/** Tags shared with the caller. */
+	common_tags: number;
 	likes_received: number;
 	views: number;
 	matches: number;
@@ -35,6 +36,33 @@ export interface SelfUser extends PublicUser {
 	email: string;
 	location_manual: boolean;
 	has_profile_picture: boolean;
+}
+
+/** Per-viewer values computed in SQL next to a user row. */
+export interface ViewerMetrics {
+	distance_km: number | null;
+	common_tags: number;
+}
+
+/** On another user's profile: what the caller and that user are to each other. */
+export interface Relation {
+	liked_by_me: boolean;
+	likes_me: boolean;
+	connected: boolean;
+	blocked_by_me: boolean;
+	reported_by_me: boolean;
+}
+
+/** Compact user for visitor/liker/match lists (built in SQL, see USER_SUMMARY_JSON). */
+export interface UserSummary {
+	id: string;
+	name: string;
+	first_name: string | null;
+	age: number | null;
+	main_photo_url: string | null;
+	fame_rating: number;
+	online_status: boolean;
+	last_seen: string;
 }
 
 function toIsoDate(value: Date | string | null): string | null {
@@ -62,8 +90,9 @@ export function mainPhotoUrl(photos: Photo[]): string | null {
 	return photos.find((photo) => photo.is_main)?.image_url ?? null;
 }
 
-export function toPublicUser(user: User): PublicUser {
+export function toPublicUser(user: User & Partial<ViewerMetrics>): PublicUser {
 	const photos = user.photos ?? [];
+	const distance = user.distance_km ?? null;
 	return {
 		id: user.id,
 		name: user.username,
@@ -75,12 +104,14 @@ export function toPublicUser(user: User): PublicUser {
 		gender: user.gender,
 		sexual_orientation: user.sexual_orientation,
 		location: user.location,
+		distance_km: distance === null ? null : Math.round(Number(distance) * 10) / 10,
 		fame_rating: Number(user.fame_rating),
 		online_status: user.online_status,
 		last_seen: new Date(user.last_seen).toISOString(),
 		photos,
 		main_photo_url: mainPhotoUrl(photos),
 		hashtags: user.hashtags ?? [],
+		common_tags: user.common_tags ?? 0,
 		likes_received: user.likes_received_count,
 		views: user.views_count,
 		matches: user.matches_count,
@@ -95,28 +126,4 @@ export function toSelfUser(user: User): SelfUser {
 		location_manual: user.location_manual,
 		has_profile_picture: publicUser.main_photo_url !== null,
 	};
-}
-
-/** Validated profile input (API names) -> columns to write. */
-export function apiUserToDbUser(apiData: Partial<ApiUser>): UserUpdate {
-	const dbData: UserUpdate = {};
-	if (apiData.name !== undefined) dbData.username = apiData.name;
-	if (apiData.email !== undefined) dbData.email = apiData.email;
-	if (apiData.birth_date !== undefined) dbData.birth_date = new Date(apiData.birth_date);
-	if (apiData.bio !== undefined) dbData.bio = apiData.bio;
-	if (apiData.first_name !== undefined) dbData.first_name = apiData.first_name;
-	if (apiData.last_name !== undefined) dbData.last_name = apiData.last_name;
-	if (apiData.gender !== undefined) dbData.gender = apiData.gender;
-	if (apiData.sexual_orientation !== undefined) {
-		// The DB has no 'other': an unset preference counts as bisexual.
-		dbData.sexual_orientation =
-			apiData.sexual_orientation === "other" ? "bisexual" : apiData.sexual_orientation;
-	}
-	const { latitude, longitude } = apiData.location ?? {};
-	if (latitude !== undefined && longitude !== undefined) {
-		const point: GeoJsonPoint = { type: "Point", coordinates: [longitude, latitude] };
-		dbData.location = point;
-		dbData.location_manual = true;
-	}
-	return dbData;
 }

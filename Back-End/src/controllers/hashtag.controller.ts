@@ -1,112 +1,53 @@
-import type { components, PaginatedResponse } from "@generated/typescript/api";
 import type { HashtagService } from "@services/hashtag.service";
+import { bodyObject, notFound, optionalString, requireUserId } from "@utils/http";
 import type { Request, Response } from "express";
-import { logger } from "../server";
 import { buildBaseUrl, extractPaginationQuery } from "../utils/pagination";
 
-type Hashtag = components["schemas"]["Hashtag"];
-type SuccessResponse = components["schemas"]["SuccessResponse"];
-type ErrorResponse = components["schemas"]["ErrorResponse"];
+/** A numeric tag id from the path; anything else is a 404. */
+function tagIdParam(value: unknown): number {
+	const id = typeof value === "string" && /^\d{1,9}$/.test(value) ? Number(value) : Number.NaN;
+	if (!Number.isInteger(id) || id < 1) throw notFound("Hashtag not found");
+	return id;
+}
+
 export class HashtagController {
-	private hashtagService: HashtagService;
+	constructor(private hashtagService: HashtagService) {}
 
-	constructor(hashtagService: HashtagService) {
-		this.hashtagService = hashtagService;
+	/** GET /hashtags: every tag, paginated. */
+	public async list(req: Request, res: Response): Promise<void> {
+		res.json(await this.hashtagService.listAll(extractPaginationQuery(req), buildBaseUrl(req)));
 	}
 
-	/**
-	 * Search hashtags by keyword.
-	 */
-	public async searchHashtagsByKeyword(req: Request, res: Response): Promise<Response> {
-		const keyword = req.query.q || req.query.keyword || req.query.query; // Support multiple parameter names
-
-		// Use pagination utility to extract pagination parameters
-		const pagination = extractPaginationQuery(req);
-		const baseUrl = buildBaseUrl(req);
-
-		try {
-			let result: PaginatedResponse<Hashtag>;
-
-			if (keyword) {
-				// Search by keyword if provided
-				result = await this.hashtagService.searchHashtagsByKeyword(
-					keyword as string,
-					pagination,
-					baseUrl,
-				);
-			} else {
-				// Get all hashtags if no keyword provided
-				result = await this.hashtagService.getAllHashtags(pagination, baseUrl);
-			}
-
-			if (result) {
-				return res.status(200).json(result);
-			} else {
-				return res.status(204).json({ message: "No hashtags found" });
-			}
-		} catch (error) {
-			logger.error(`Error searching hashtags by keyword: ${error}`);
-			return res.status(500).json({ message: "Internal server error" });
-		}
+	/** GET /hashtags/search?q=prefix: up to 10 `{id, name}`, most used first. */
+	public async search(req: Request, res: Response): Promise<void> {
+		const q = optionalString("q", req.query.q, { maxLength: 100 }) ?? "";
+		res.json(await this.hashtagService.search(q));
 	}
 
-	/**
-	 * Add a hashtag to the user's hashtags.
-	 */
-	public async addHashtagToUser(
-		req: Request,
-		res: Response,
-	): Promise<Response<SuccessResponse | ErrorResponse>> {
-		const { id } = req.params;
-		const userId = res.locals.user?.id;
-		const hashtagId = Number(id);
-		if (!userId) {
-			return res.status(401).json({ message: "Unauthorized" });
-		}
-
-		try {
-			const result = await this.hashtagService.addHashtagToUser(userId, hashtagId);
-			if (result) {
-				return res
-					.status(200)
-					.json({ message: "Hashtag added successfully", hashtag: result } as SuccessResponse);
-			} else {
-				return res.status(404).json({ error: "Hashtag not found" } as ErrorResponse);
-			}
-		} catch (error: unknown) {
-			// Check if it's a "hashtag not found" error
-			if (error instanceof Error && error.message === "Hashtag not found") {
-				return res.status(404).json({ error: "Hashtag not found" } as ErrorResponse);
-			}
-			logger.error(`Error adding hashtag to user: ${error}`);
-			return res.status(500).json({ message: "Internal server error" } as ErrorResponse);
-		}
+	/** GET /hashtags/me: the caller's tags. */
+	public async mine(_req: Request, res: Response): Promise<void> {
+		res.json(await this.hashtagService.mine(requireUserId(res)));
 	}
 
-	/**
-	 * Remove a hashtag from the user's hashtags.
-	 */
-	public async removeHashtagFromUser(
-		req: Request,
-		res: Response,
-	): Promise<Response<SuccessResponse | ErrorResponse>> {
-		const { id } = req.params;
-		const userId = res.locals.user?.id;
-		const hashtagId = Number(id);
-		if (!userId) {
-			return res.status(401).json({ message: "Unauthorized" });
-		}
+	/** POST /hashtags {name}: create the tag if missing and attach it to the caller. */
+	public async createAndAttach(req: Request, res: Response): Promise<void> {
+		const userId = requireUserId(res);
+		res.json(await this.hashtagService.createAndAttach(userId, bodyObject(req.body).name));
+	}
 
-		try {
-			const result = await this.hashtagService.removeHashtagFromUser(userId, hashtagId);
-			if (result) {
-				return res.status(200).json({ message: "Hashtag removed successfully" } as SuccessResponse);
-			} else {
-				return res.status(404).json({ error: "Hashtag not found" } as ErrorResponse);
-			}
-		} catch (error) {
-			logger.error(`Error removing hashtag from user: ${error}`);
-			return res.status(500).json({ message: "Internal server error" } as ErrorResponse);
-		}
+	/** POST /hashtags/:id: attach an existing tag. */
+	public async attach(req: Request, res: Response): Promise<void> {
+		const userId = requireUserId(res);
+		const tag = await this.hashtagService.attach(userId, tagIdParam(req.params.id));
+		if (!tag) throw notFound("Hashtag not found");
+		res.json({ message: "Hashtag added successfully", hashtag: tag });
+	}
+
+	/** DELETE /hashtags/:id: detach a tag from the caller. */
+	public async detach(req: Request, res: Response): Promise<void> {
+		const userId = requireUserId(res);
+		const removed = await this.hashtagService.detach(userId, tagIdParam(req.params.id));
+		if (!removed) throw notFound("Hashtag not found on your profile");
+		res.json({ message: "Hashtag removed successfully" });
 	}
 }

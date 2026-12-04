@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import type { RegisterUserData, User } from "@models/user.entity";
 import { UserRepository } from "@repositories/user.repository";
 import { emailService } from "@utils/email";
+import { locateIp } from "@utils/geoip";
 import { comparePassword, hashPassword } from "@utils/hash";
 import { HttpError } from "@utils/http";
 import { generateTokenPair, refreshAccessToken, verifyJwt } from "@utils/jwt";
@@ -80,6 +81,7 @@ export class AuthService {
 	async loginUser(
 		emailOrUsername: string,
 		password: string,
+		ip?: string,
 	): Promise<{
 		user: { id: string; username: string; has_location: boolean };
 		accessToken: string;
@@ -96,6 +98,7 @@ export class AuthService {
 		}
 
 		await this.userRepository.setOnlineStatus(credentials.id, true);
+		if (!credentials.has_location) void this.locateFromIp(credentials.id, ip);
 		const { accessToken, refreshToken } = generateTokenPair({
 			id: credentials.id,
 			username: credentials.username,
@@ -110,6 +113,19 @@ export class AuthService {
 			accessToken,
 			refreshToken,
 		};
+	}
+
+	/**
+	 * Give a user without a location an approximate one from their IP. Runs in the background
+	 * after login: it never delays or fails the login, and never overwrites a location set since.
+	 */
+	async locateFromIp(userId: string, ip: string | undefined): Promise<void> {
+		try {
+			const { latitude, longitude } = await locateIp(ip);
+			await this.userRepository.setApproximateLocation(userId, latitude, longitude);
+		} catch (err) {
+			logger.warn({ err, userId }, "Could not set an approximate location from the IP");
+		}
 	}
 
 	/** Activate the account; the token is cleared (NULL) so it cannot be replayed. */
