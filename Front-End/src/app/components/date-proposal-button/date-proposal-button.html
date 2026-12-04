@@ -1,0 +1,102 @@
+<button type="button" class="dpb-trigger" (click)="open()" [disabled]="!target()">
+  <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18">
+    <rect x="3" y="5" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M3 10h18M8 3v4M16 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+    <path d="M12 13.5l.9 1.8 2 .3-1.45 1.4.35 2-1.8-.95-1.8.95.35-2-1.45-1.4 2-.3z" fill="currentColor" />
+  </svg>
+  <span>Propose a date</span>
+</button>
+
+<dialog #dialog class="dpb-dialog" aria-labelledby="dpb-title" (click)="onDialogClick($event)">
+  <div class="dpb-box">
+    <header class="dpb-header">
+      <h2 id="dpb-title">
+        @if (partnerName(); as name) {
+          Propose a date to {{ name }}
+        } @else {
+          Propose a date
+        }
+      </h2>
+      <button type="button" class="dpb-close" (click)="close()" aria-label="Close">×</button>
+    </header>
+
+    @if (sent()) {
+      <div class="dpb-sent" role="status">
+        <p>Invitation sent! You will be notified when they answer.</p>
+        <button type="button" class="dpb-primary" (click)="close()">Done</button>
+      </div>
+    } @else {
+      <!-- TODO(signal-forms): bind with [field] once this is an Angular Signal Form. -->
+      <form class="dpb-form" novalidate (submit)="submit($event)">
+        <label class="dpb-field">
+          <span>When</span>
+          <input
+            type="datetime-local"
+            name="startsAt"
+            required
+            [min]="minStart()"
+            [max]="maxStart()"
+            [value]="form().startsAt"
+            (input)="update('startsAt', $event)"
+            [attr.aria-invalid]="!!visibleErrors().startsAt"
+            aria-describedby="dpb-starts-error"
+          />
+          @if (visibleErrors().startsAt; as err) {
+            <small id="dpb-starts-error" class="dpb-error">{{ err }}</small>
+          }
+        </label>
+
+        <label class="dpb-field">
+          <span>Where</span>
+          <input
+            type="text"
+            name="place"
+            required
+            maxlength="120"
+            autocomplete="off"
+            placeholder="Café, park, museum…"
+            [value]="form().place"
+            (input)="update('place', $event)"
+            [attr.aria-invalid]="!!visibleErrors().place"
+            aria-describedby="dpb-place-error"
+          />
+          @if (visibleErrors().place; as err) {
+            <small id="dpb-place-error" class="dpb-error">{{ err }}</small>
+          }
+        </label>
+
+        <label class="dpb-field">
+          <span>Note <em>(optional)</em></span>
+          <textarea
+            name="note"
+            rows="3"
+            maxlength="500"
+            placeholder="Anything they should know?"
+            [value]="form().note"
+            (input)="update('note', $event)"
+            [attr.aria-invalid]="!!visibleErrors().note"
+            aria-describedby="dpb-note-hint"
+          ></textarea>
+          <small id="dpb-note-hint" class="dpb-hint">
+            @if (visibleErrors().note; as err) {
+              <span class="dpb-error">{{ err }}</span>
+            } @else {
+              {{ noteLength() }}/500
+            }
+          </small>
+        </label>
+
+        @if (serverError(); as message) {
+          <p class="dpb-error dpb-server-error" role="alert">{{ message }}</p>
+        }
+
+        <footer class="dpb-actions">
+          <button type="button" class="dpb-secondary" (click)="close()">Cancel</button>
+          <button type="submit" class="dpb-primary" [disabled]="sending()">
+            {{ sending() ? "Sending…" : "Send invitation" }}
+          </button>
+        </footer>
+      </form>
+    }
+  </div>
+</dialog>

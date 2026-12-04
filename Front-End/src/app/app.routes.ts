@@ -81,6 +81,12 @@ export const routes: Routes = [
 		loadComponent: () => import("./pages/users-map/users-map").then((m) => m.UsersMap),
 	},
 	{
+		path: "dates",
+		title: "Dates · Matcha",
+		canActivate: [authGuard],
+		loadComponent: () => import("./pages/dates/dates").then((m) => m.Dates),
+	},
+	{
 		path: "chat",
 		title: "Chat · Matcha",
 		canActivate: [authGuard],

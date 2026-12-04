@@ -1,0 +1,110 @@
+<section class="dates">
+  <header class="dates__header">
+    <h1>Your dates</h1>
+    <p>Plan a real meeting with someone you are connected with, from your conversation.</p>
+  </header>
+
+  <div class="dates__tabs" role="tablist" aria-label="Dates">
+    @for (tab of tabs; track tab.scope; let i = $index) {
+      <button
+        type="button"
+        role="tab"
+        class="dates__tab"
+        [id]="'dates-tab-' + tab.scope"
+        [attr.aria-selected]="active() === tab.scope"
+        [attr.tabindex]="active() === tab.scope ? 0 : -1"
+        aria-controls="dates-panel"
+        (click)="select(tab.scope)"
+        (keydown)="onTabKeydown($event, i)"
+      >
+        {{ tab.label }}
+        @if (tab.scope === "pending" && incomingPending() > 0) {
+          <span class="dates__badge" [attr.aria-label]="incomingPending() + ' waiting for your answer'">
+            {{ incomingPending() }}
+          </span>
+        }
+      </button>
+    }
+  </div>
+
+  @if (error(); as message) {
+    <p class="dates__error" role="alert">{{ message }}</p>
+  }
+
+  <div
+    id="dates-panel"
+    class="dates__panel"
+    role="tabpanel"
+    [attr.aria-labelledby]="'dates-tab-' + active()"
+    [attr.aria-busy]="loading()"
+  >
+    @if (loading() && items().length === 0) {
+      <p class="dates__empty">Loading…</p>
+    } @else {
+      <ul class="dates__list">
+        @for (date of items(); track date.id) {
+          @let other = partner(date);
+          <li class="date-card" [class.is-muted]="date.status === 'declined' || date.status === 'cancelled'">
+            <a class="date-card__who" [routerLink]="['/users', other.id]">
+              @if (photo(other); as src) {
+                <img class="date-card__avatar" [src]="src" [alt]="'Photo of ' + other.name" />
+              } @else {
+                <span class="date-card__avatar date-card__avatar--initial" aria-hidden="true">
+                  {{ other.name.slice(0, 1).toUpperCase() }}
+                </span>
+              }
+              <span class="date-card__name">{{ other.name }}</span>
+            </a>
+
+            <div class="date-card__body">
+              <p class="date-card__when">
+                <time [attr.datetime]="date.starts_at">{{ date.starts_at | date: "EEEE d MMMM y, HH:mm" }}</time>
+              </p>
+              <p class="date-card__where">{{ date.place }}</p>
+              @if (date.note) {
+                <p class="date-card__note">“{{ date.note }}”</p>
+              }
+              <span class="date-card__status" [attr.data-status]="date.status">{{ statusLabel(date) }}</span>
+            </div>
+
+            <div class="date-card__actions">
+              @if (canAnswer(date)) {
+                <button
+                  type="button"
+                  class="btn btn--primary"
+                  [disabled]="busyId() === date.id"
+                  (click)="act(date, 'accept')"
+                >
+                  Accept
+                </button>
+                <button
+                  type="button"
+                  class="btn"
+                  [disabled]="busyId() === date.id"
+                  (click)="act(date, 'decline')"
+                >
+                  Decline
+                </button>
+              }
+              @if (canExport(date)) {
+                <button type="button" class="btn" (click)="addToCalendar(date)">Add to calendar</button>
+              }
+              @if (canCancel(date)) {
+                <button
+                  type="button"
+                  class="btn btn--danger"
+                  [disabled]="busyId() === date.id"
+                  (click)="act(date, 'cancel')"
+                >
+                  Cancel date
+                </button>
+              }
+            </div>
+          </li>
+        } @empty {
+          <li class="dates__empty">{{ activeTab().empty }}</li>
+        }
+      </ul>
+    }
+  </div>
+</section>

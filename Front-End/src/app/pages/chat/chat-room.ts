@@ -17,6 +17,7 @@ import { form, FormField, FormRoot, maxLength, required, submit, validate } from
 import { RouterLink } from "@angular/router";
 import type { ChatMessage as Message } from "../../../types/matcha";
 import { ChatMessage } from "../../components/chat-message/chat-message";
+import { DateProposalButton } from "../../components/date-proposal-button/date-proposal-button";
 import { FieldErrors } from "../../components/forms/field-errors";
 import { Icon } from "../../components/ui/icon";
 import { Api, apiErrorMessage } from "../../services/api";
@@ -26,7 +27,7 @@ import { TokenStore } from "../../services/token-store";
 
 @Component({
 	selector: "app-chat-room",
-	imports: [ChatMessage, FormField, FormRoot, FieldErrors, Icon, RouterLink],
+	imports: [ChatMessage, DateProposalButton, FormField, FormRoot, FieldErrors, Icon, RouterLink],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	template: `
 		<header class="room-header">
@@ -43,6 +44,7 @@ import { TokenStore } from "../../services/token-store";
 						<span class="muted status">{{ other.online_status ? "Online" : "Offline" }}</span>
 					</span>
 				</a>
+				<app-date-proposal-button [chatRoomId]="id()" />
 			}
 		</header>
 
@@ -93,6 +95,9 @@ import { TokenStore } from "../../services/token-store";
 			gap: var(--space-2);
 			padding: var(--space-2) var(--space-3);
 			border-block-end: 1px solid var(--color-border);
+		}
+		.room-header app-date-proposal-button {
+			margin-inline-start: auto;
 		}
 		.who {
 			display: flex;

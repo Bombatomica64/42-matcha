@@ -386,3 +386,30 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_users_university_id ON users(university_id
 -- Bonus: users map
 -- GET /users/map filters by a lon/lat rectangle on the geometry; this index serves it.
 CREATE INDEX IF NOT EXISTS idx_users_location_geom ON users USING GIST ((location::geometry));
+
+-- Bonus: real-life dates
+-- A connected pair (a row in matches, no block either way) can schedule a date. The
+-- recipient accepts or declines a pending proposal; the proposer can cancel it, and either
+-- party can cancel an accepted date that has not started. The API enforces the transitions.
+ALTER TYPE notification_type ADD VALUE IF NOT EXISTS 'DATE_PROPOSED';
+ALTER TYPE notification_type ADD VALUE IF NOT EXISTS 'DATE_ACCEPTED';
+ALTER TYPE notification_type ADD VALUE IF NOT EXISTS 'DATE_DECLINED';
+ALTER TYPE notification_type ADD VALUE IF NOT EXISTS 'DATE_CANCELLED';
+
+CREATE TABLE IF NOT EXISTS date_proposals (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    match_id UUID REFERENCES matches(id) ON DELETE SET NULL,
+    proposer_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    recipient_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    starts_at TIMESTAMPTZ NOT NULL,
+    place VARCHAR(120) NOT NULL CHECK (length(btrim(place)) > 0),
+    note VARCHAR(500),
+    status VARCHAR(10) NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'accepted', 'declined', 'cancelled')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    responded_at TIMESTAMPTZ,
+    CHECK (proposer_id <> recipient_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_date_proposals_proposer ON date_proposals(proposer_id, starts_at);
+CREATE INDEX IF NOT EXISTS idx_date_proposals_recipient ON date_proposals(recipient_id, starts_at);
