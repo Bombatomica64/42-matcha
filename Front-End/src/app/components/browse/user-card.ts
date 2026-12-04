@@ -3,7 +3,9 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from "@an
 import { RouterLink } from "@angular/router";
 import type { PublicUser } from "../../../types/matcha";
 import { Api } from "../../services/api";
+import { ProfileService } from "../../services/profile";
 import { Icon } from "../ui/icon";
+import { orderTagsByShared } from "./shared-tags";
 
 /** A suggested or found profile. The whole card links to the profile page. */
 @Component({
@@ -33,10 +35,15 @@ import { Icon } from "../ui/icon";
 						<span class="shared"><app-icon name="heart" [size]="14" /> {{ user().common_tags }} shared {{ user().common_tags === 1 ? "interest" : "interests" }}</span>
 					}
 				</p>
-				@if (user().hashtags.length) {
+				@if (tags().length) {
 					<p class="chips">
-						@for (tag of user().hashtags.slice(0, 4); track tag) {
-							<span class="chip">#{{ tag }}</span>
+						@for (tag of tags(); track tag.name) {
+							<span class="chip" [class.love]="tag.shared">
+								@if (tag.shared) {
+									<app-icon name="heart" [size]="11" [filled]="true" />
+								}
+								#{{ tag.name }}
+							</span>
 						}
 					</p>
 				}
@@ -47,6 +54,13 @@ import { Icon } from "../ui/icon";
 		:host {
 			display: block;
 			container-type: inline-size;
+			animation: card-enter 0.28s var(--ease-out) both;
+		}
+		@keyframes card-enter {
+			from {
+				opacity: 0;
+				transform: translateY(0.5rem);
+			}
 		}
 		.card-link {
 			display: grid;
@@ -57,11 +71,13 @@ import { Icon } from "../ui/icon";
 			background: var(--color-surface);
 			color: inherit;
 			text-decoration: none;
-			transition: border-color 0.15s;
+			transition: border-color 0.18s, transform 0.22s var(--ease-out), box-shadow 0.22s var(--ease-out);
 
 			&:hover {
 				border-color: var(--color-accent);
 				color: inherit;
+				transform: translateY(-2px);
+				box-shadow: 0 8px 20px rgb(31 38 25 / 0.1);
 			}
 			&:hover img {
 				scale: 1.03;
@@ -126,8 +142,15 @@ import { Icon } from "../ui/icon";
 			color: var(--color-love);
 		}
 		@media (prefers-reduced-motion: reduce) {
+			:host {
+				animation: none;
+			}
+			.card-link,
 			.photo img {
 				transition: none;
+			}
+			.card-link:hover {
+				transform: none;
 			}
 		}
 		.facts {
@@ -151,8 +174,12 @@ import { Icon } from "../ui/icon";
 })
 export class UserCard {
 	private readonly api = inject(Api);
+	private readonly profile = inject(ProfileService);
 	readonly user = input.required<PublicUser>();
 	/** The cards above the fold (one wide row, two phone rows) hold the LCP image: load them eagerly. */
 	readonly eager = input(false);
 	protected readonly photo = computed(() => this.api.mediaUrl(this.user().main_photo_url));
+	protected readonly tags = computed(() =>
+		orderTagsByShared(this.user().hashtags, this.profile.profile()?.hashtags).slice(0, 4),
+	);
 }

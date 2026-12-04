@@ -18,7 +18,9 @@ import { ChatService } from "../../services/chat";
 import { ProfileService } from "../../services/profile";
 import { UsersService } from "../../services/users";
 import { ENSO_PATH } from "../ui/brand";
+import { Brushing } from "../ui/brushing";
 import { Icon } from "../ui/icon";
+import { orderTagsByShared, userPhotos } from "./shared-tags";
 import type { SwipeQueue } from "./swipe-queue";
 
 type Decision = "like" | "pass";
@@ -43,13 +45,18 @@ const THRESHOLD = 110;
 /** Length of the fly-out animation; the card is dropped from the DOM after it. */
 const FLY_MS = 320;
 
+/** Maximum pointer movement (px) that still counts as a tap to switch photos rather than a drag. */
+const TAP_SLOP = 8;
+/** Six radial angles (deg) for the ume petal burst on like. */
+const BURST_ANGLES = [20, 78, 138, 200, 260, 320] as const;
+
 /**
  * Discover as a deck: drag the top card right to like, left to pass. The buttons and the arrow
  * keys do the same, so nobody needs to drag. A like that connects opens the match dialog.
  */
 @Component({
 	selector: "app-swipe-deck",
-	imports: [DecimalPipe, Icon, NgTemplateOutlet, RouterLink],
+	imports: [Brushing, DecimalPipe, Icon, NgTemplateOutlet, RouterLink],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	template: `
 		@if (needsPhoto()) {
@@ -75,17 +82,22 @@ const FLY_MS = 320;
 					class="swipe-card"
 					[class.top]="i === 0"
 					[class.dragging]="i === 0 && drag() !== null"
+					[class.rising]="i === 1 && drag() !== null"
+					[class.returning]="i === 0 && returningId() === user.id"
 					[style.z-index]="3 - i"
-					[style.transform]="i === 0 ? topTransform() : null"
+					[style.transform]="i === 0 ? topTransform() : peekTransform()"
+					[style.opacity]="i === 1 ? peekOpacity() : null"
 					[attr.aria-hidden]="i === 0 ? null : 'true'"
 					(pointerdown)="i === 0 && onPointerDown($event)"
 					(pointermove)="i === 0 && onPointerMove($event)"
 					(pointerup)="i === 0 && onPointerUp($event)"
 					(pointercancel)="i === 0 && cancelDrag()"
 				>
-					<ng-container *ngTemplateOutlet="face; context: { $implicit: user, eager: i < 2 }" />
+					<ng-container *ngTemplateOutlet="face; context: { $implicit: user, eager: i < 2, isTop: i === 0 }" />
 					@if (i === 0) {
-						<span class="stamp like" aria-hidden="true" [style.opacity]="likeOpacity()">Like</span>
+						<span class="stamp like" aria-hidden="true" [style.opacity]="likeOpacity()">
+							<app-icon name="heart" [size]="18" [filled]="true" /> Like
+						</span>
 						<span class="stamp pass" aria-hidden="true" [style.opacity]="passOpacity()">Pass</span>
 					}
 				</article>
@@ -100,14 +112,19 @@ const FLY_MS = 320;
 					[style.--rot]="f.dx / 18 + 'deg'"
 					aria-hidden="true"
 				>
-					<ng-container *ngTemplateOutlet="face; context: { $implicit: f.user, eager: true }" />
+					<ng-container *ngTemplateOutlet="face; context: { $implicit: f.user, eager: true, isTop: false }" />
+					@if (f.decision === "like") {
+						<span class="stamp like stamped"><app-icon name="heart" [size]="18" [filled]="true" /> Like</span>
+					} @else {
+						<span class="stamp pass stamped">Pass</span>
+					}
 				</article>
 			}
 
 			@if (!stack().length && !flying()) {
 				<div class="state">
 					@if (queue().loading()) {
-						<p class="muted" role="status">Looking for people nearby…</p>
+						<app-brushing label="Looking for people nearby…" />
 					} @else if (queue().error(); as error) {
 						<p class="alert error" role="alert">{{ error }}</p>
 						<button type="button" class="btn" (click)="queue().refill()">Try again</button>
@@ -134,17 +151,32 @@ const FLY_MS = 320;
 					<app-icon name="x" [size]="28" />
 				</button>
 				<a class="btn" [routerLink]="['/users', user.id]">View profile</a>
-				<button
-					type="button"
-					class="btn love round"
-					[class.pulsing]="likePulse()"
-					[attr.aria-label]="'Like ' + user.first_name"
-					title="Like (right arrow)"
-					(click)="decide('like')"
-				>
-					<app-icon name="heart" [size]="28" [filled]="true" />
-				</button>
+				<span class="like-wrap" [class.bursting]="likePulse()">
+					<button
+						type="button"
+						class="btn love round"
+						[class.pulsing]="likePulse()"
+						[attr.aria-label]="'Like ' + user.first_name"
+						title="Like (right arrow)"
+						(click)="decide('like')"
+					>
+						<app-icon name="heart" [size]="28" [filled]="true" />
+					</button>
+					@for (angle of burstAngles; track angle) {
+						<span class="petal" aria-hidden="true" [style.--angle]="angle + 'deg'"></span>
+					}
+				</span>
 			</div>
+			<p class="key-hints muted" aria-hidden="true">
+				<span><kbd>←</kbd> Pass</span>
+				<span><kbd>→</kbd> Like</span>
+				@if (topPhotos().length > 1) {
+					<span><kbd>↑</kbd><kbd>↓</kbd> Photos</span>
+				}
+				@if (lastPassed()) {
+					<span><kbd>Z</kbd> Undo</span>
+				}
+			</p>
 		}
 		@if (lastPassed(); as passed) {
 			<p class="undo">
@@ -224,12 +256,23 @@ const FLY_MS = 320;
 			}
 		</dialog>
 
-		<ng-template #face let-user let-eager="eager">
-			<div class="photo">
-				@if (photo(user); as src) {
+		<ng-template #face let-user let-eager="eager" let-isTop="isTop">
+			@let photos = photosFor(user);
+			@let idx = isTop ? activePhotoIndex() : 0;
+			@let src = photos[idx] ?? null;
+			<div class="photo" [class.has-gallery]="isTop && photos.length > 1">
+				@if (src) {
 					<img [src]="src" [alt]="user.first_name" draggable="false" [attr.loading]="eager ? 'eager' : 'lazy'" />
 				} @else {
 					<span class="no-photo"><app-icon name="user" [size]="64" /></span>
+				}
+				@if (isTop && photos.length > 1) {
+					<div class="photo-bars" aria-hidden="true">
+						@for (p of photos; track p; let pi = $index) {
+							<span class="photo-bar" [class.active]="pi === idx"></span>
+						}
+					</div>
+					<span class="photo-counter" aria-hidden="true">{{ idx + 1 }} / {{ photos.length }}</span>
 				}
 				@if (user.online_status) {
 					<span class="presence">Online</span>
@@ -252,12 +295,19 @@ const FLY_MS = 320;
 				@if (user.bio) {
 					<p class="bio">{{ user.bio }}</p>
 				}
-				@if (user.hashtags.length) {
-					<p class="chips">
-						@for (tag of user.hashtags.slice(0, 3); track tag) {
-							<span class="chip">#{{ tag }}</span>
-						}
-					</p>
+				@if (tagsFor(user); as tags) {
+					@if (tags.length) {
+						<p class="chips">
+							@for (tag of tags; track tag.name) {
+								<span class="chip" [class.love]="tag.shared">
+									@if (tag.shared) {
+										<app-icon name="heart" [size]="11" [filled]="true" />
+									}
+									#{{ tag.name }}
+								</span>
+							}
+						</p>
+					}
 				}
 			</div>
 		</ng-template>
@@ -305,9 +355,21 @@ const FLY_MS = 320;
 			/* Vertical scrolling stays with the page; horizontal drags are ours. */
 			touch-action: pan-y;
 		}
+		.swipe-card.dragging,
+		.swipe-card.rising {
+			transition: none;
+		}
 		.swipe-card.dragging {
 			cursor: grabbing;
-			transition: none;
+		}
+		.swipe-card.returning {
+			animation: card-return 320ms var(--ease-out) both;
+		}
+		@keyframes card-return {
+			from {
+				opacity: 0.25;
+				transform: translateX(-22%) rotate(-7deg) scale(0.96);
+			}
 		}
 		.swipe-card.flying {
 			z-index: 5;
@@ -344,6 +406,46 @@ const FLY_MS = 320;
 				pointer-events: none;
 			}
 		}
+		.photo-bars {
+			position: absolute;
+			inset-block-start: var(--space-2);
+			inset-inline: var(--space-3);
+			display: flex;
+			gap: var(--space-1);
+			pointer-events: none;
+			z-index: 2;
+		}
+		.photo-bar {
+			flex: 1;
+			block-size: 0.22rem;
+			border-radius: var(--radius-full);
+			background: rgb(255 255 255 / 0.42);
+			box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+			transition: background-color 0.18s;
+
+			&.active {
+				background: #fff;
+			}
+		}
+		.photo-counter {
+			position: absolute;
+			inset-block-start: var(--space-3);
+			inset-inline-end: var(--space-3);
+			padding: 0.1rem var(--space-2);
+			border-radius: var(--radius-full);
+			background: rgb(0 0 0 / 0.55);
+			color: #fff;
+			font-size: 0.72rem;
+			font-variant-numeric: tabular-nums;
+			pointer-events: none;
+			z-index: 2;
+		}
+		.photo.has-gallery .presence {
+			inset-block-start: calc(var(--space-3) + 0.35rem);
+		}
+		.photo.has-gallery .photo-counter {
+			inset-block-start: calc(var(--space-3) + 0.35rem);
+		}
 		.no-photo {
 			display: grid;
 			place-items: center;
@@ -371,28 +473,51 @@ const FLY_MS = 320;
 				background: var(--color-online);
 			}
 		}
+		/* Carved hanko (seal) stamp pressed onto washi paper when liking or passing. */
 		.stamp {
 			position: absolute;
-			inset-block-start: var(--space-6);
+			inset-block-start: calc(var(--space-7) + var(--space-2));
+			display: inline-flex;
+			align-items: center;
+			gap: var(--space-1);
 			padding: var(--space-1) var(--space-3);
-			border: 3px solid currentColor;
-			border-radius: var(--radius-sm);
-			background: var(--color-surface);
+			border: 2.5px solid currentColor;
+			outline: 1px solid currentColor;
+			outline-offset: 3px;
+			border-radius: 2px;
+			background: color-mix(in srgb, var(--color-surface) 92%, transparent);
 			font-family: var(--font-display);
-			font-size: var(--font-size-xl);
+			font-size: var(--font-size-lg);
 			font-weight: 700;
+			letter-spacing: 0.08em;
+			text-transform: uppercase;
 			line-height: 1.1;
 			pointer-events: none;
+			z-index: 3;
 
 			&.like {
 				inset-inline-start: var(--space-5);
 				color: var(--color-love);
-				rotate: -12deg;
+				rotate: -11deg;
 			}
 			&.pass {
 				inset-inline-end: var(--space-5);
 				color: var(--color-text-muted);
-				rotate: 12deg;
+				rotate: 11deg;
+			}
+			&.stamped {
+				opacity: 1;
+				animation: hanko-press 170ms var(--ease-out) both;
+			}
+		}
+		@keyframes hanko-press {
+			0% {
+				opacity: 0;
+				scale: 1.24;
+			}
+			100% {
+				opacity: 1;
+				scale: 1;
 			}
 		}
 		.info {
@@ -486,6 +611,60 @@ const FLY_MS = 320;
 			}
 			100% {
 				scale: 1;
+			}
+		}
+		.like-wrap {
+			position: relative;
+			display: inline-grid;
+			place-items: center;
+		}
+		.petal {
+			position: absolute;
+			inline-size: 0.42rem;
+			block-size: 0.62rem;
+			border-radius: 60% 60% 60% 0;
+			background: var(--color-love);
+			opacity: 0;
+			pointer-events: none;
+		}
+		.like-wrap.bursting .petal {
+			animation: ume-burst 480ms var(--ease-out) forwards;
+		}
+		@keyframes ume-burst {
+			0% {
+				opacity: 0.9;
+				transform: rotate(var(--angle)) translateY(-1.6rem) scale(0.75);
+			}
+			100% {
+				opacity: 0;
+				transform: rotate(var(--angle)) translateY(-3.4rem) scale(0.35);
+			}
+		}
+		.key-hints {
+			display: none;
+			flex-wrap: wrap;
+			justify-content: center;
+			gap: var(--space-3);
+			font-size: 0.78rem;
+			margin-block-start: calc(-1 * var(--space-2));
+
+			kbd {
+				display: inline-grid;
+				place-items: center;
+				min-inline-size: 1.35rem;
+				padding: 0 0.3rem;
+				margin-inline-end: 0.2rem;
+				border: 1px solid var(--color-border);
+				border-radius: var(--radius-sm);
+				background: var(--color-surface);
+				font-family: inherit;
+				font-size: 0.72rem;
+				line-height: 1.4;
+			}
+		}
+		@media (hover: hover) and (pointer: fine) {
+			.key-hints {
+				display: flex;
 			}
 		}
 		.undo {
@@ -661,6 +840,9 @@ const FLY_MS = 320;
 			.swipe-card.flying {
 				display: none;
 			}
+			.swipe-card.returning,
+			.stamp.stamped,
+			.like-wrap.bursting .petal,
 			.round.pulsing app-icon,
 			.match-dialog[open],
 			.portrait.self,
@@ -686,9 +868,14 @@ export class SwipeDeck {
 	private readonly destroyRef = inject(DestroyRef);
 
 	protected readonly enso = ENSO_PATH;
+	protected readonly burstAngles = BURST_ANGLES;
 	protected readonly myPhoto = computed(() => this.api.mediaUrl(this.profile.profile()?.main_photo_url));
+	private readonly myTags = computed(() => this.profile.profile()?.hashtags ?? []);
 	protected readonly likePulse = signal(false);
 	private pulseTimer: ReturnType<typeof setTimeout> | undefined;
+	protected readonly returningId = signal<string | null>(null);
+	private returnTimer: ReturnType<typeof setTimeout> | undefined;
+	private readonly photoIndex = signal(0);
 
 	protected readonly drag = signal<Drag | null>(null);
 	protected readonly flying = signal<Flying | null>(null);
@@ -704,15 +891,41 @@ export class SwipeDeck {
 	/** The top card and the one peeking under it. */
 	protected readonly stack = computed(() => this.queue().cards().slice(0, 2));
 	protected readonly top = computed<PublicUser | undefined>(() => this.stack()[0]);
+	protected readonly topPhotos = computed(() => {
+		const u = this.top();
+		return u ? this.photosFor(u) : [];
+	});
+	protected readonly activePhotoIndex = computed(() => {
+		const count = this.topPhotos().length;
+		return count > 0 ? Math.min(this.photoIndex(), count - 1) : 0;
+	});
 
+	private readonly dragProgress = computed(() =>
+		Math.min(1, Math.abs(this.drag()?.dx ?? 0) / THRESHOLD),
+	);
 	protected readonly topTransform = computed(() => {
 		const d = this.drag();
 		return d ? `translate(${d.dx}px, ${d.dy}px) rotate(${d.dx / 18}deg)` : null;
+	});
+	protected readonly peekTransform = computed(() => {
+		const p = this.dragProgress();
+		if (p === 0) return null;
+		const lift = (1 - p) * 0.75;
+		const scale = 0.96 + p * 0.04;
+		return `translateY(${lift.toFixed(3)}rem) scale(${scale.toFixed(3)})`;
+	});
+	protected readonly peekOpacity = computed(() => {
+		const p = this.dragProgress();
+		return p === 0 ? null : 0.7 + p * 0.3;
 	});
 	protected readonly likeOpacity = computed(() => Math.max(0, Math.min(1, (this.drag()?.dx ?? 0) / THRESHOLD)));
 	protected readonly passOpacity = computed(() => Math.max(0, Math.min(1, -(this.drag()?.dx ?? 0) / THRESHOLD)));
 
 	constructor() {
+		effect(() => {
+			this.top()?.id;
+			this.photoIndex.set(0);
+		});
 		effect(() => {
 			const dialog = this.matchDialog().nativeElement;
 			if (this.match() && !dialog.open) dialog.showModal();
@@ -720,11 +933,26 @@ export class SwipeDeck {
 		this.destroyRef.onDestroy(() => {
 			clearTimeout(this.flyTimer);
 			clearTimeout(this.pulseTimer);
+			clearTimeout(this.returnTimer);
 		});
 	}
 
 	protected photo(user: PublicUser): string | null {
 		return this.api.mediaUrl(user.main_photo_url);
+	}
+
+	protected photosFor(user: PublicUser): string[] {
+		return userPhotos(user, (p) => this.api.mediaUrl(p));
+	}
+
+	protected tagsFor(user: PublicUser) {
+		return orderTagsByShared(user.hashtags, this.myTags()).slice(0, 4);
+	}
+
+	protected stepPhoto(delta: -1 | 1): void {
+		const count = this.topPhotos().length;
+		if (count <= 1) return;
+		this.photoIndex.update((i) => (i + delta + count) % count);
 	}
 
 	protected onPointerDown(event: PointerEvent): void {
@@ -746,6 +974,22 @@ export class SwipeDeck {
 			void this.decide(d.dx > 0 ? "like" : "pass");
 		} else {
 			this.drag.set(null);
+			// A clean tap inside the photo area cycles through the profile's gallery.
+			if (Math.hypot(d.dx, d.dy) < TAP_SLOP && this.topPhotos().length > 1) {
+				const photoEl = (event.currentTarget as HTMLElement).querySelector<HTMLElement>(".photo");
+				if (photoEl) {
+					const rect = photoEl.getBoundingClientRect();
+					if (
+						event.clientX >= rect.left &&
+						event.clientX <= rect.right &&
+						event.clientY >= rect.top &&
+						event.clientY <= rect.bottom
+					) {
+						const ratio = (event.clientX - rect.left) / rect.width;
+						this.stepPhoto(ratio < 0.4 ? -1 : 1);
+					}
+				}
+			}
 		}
 	}
 
@@ -761,6 +1005,14 @@ export class SwipeDeck {
 		} else if (event.key === "ArrowLeft") {
 			event.preventDefault();
 			void this.decide("pass");
+		} else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+			if (this.topPhotos().length > 1) {
+				event.preventDefault();
+				this.stepPhoto(event.key === "ArrowDown" ? 1 : -1);
+			}
+		} else if ((event.key === "z" || event.key === "Z" || event.key === "Backspace") && this.lastPassed()) {
+			event.preventDefault();
+			void this.undoPass();
 		}
 	}
 
@@ -810,6 +1062,9 @@ export class SwipeDeck {
 		try {
 			await this.users.unpass(user.id);
 			this.queue().putBack(user);
+			clearTimeout(this.returnTimer);
+			this.returningId.set(user.id);
+			this.returnTimer = setTimeout(() => this.returningId.set(null), 340);
 			this.announcement.set(`${user.first_name} is back on top.`);
 		} catch (err) {
 			this.actionError.set(apiErrorMessage(err));
