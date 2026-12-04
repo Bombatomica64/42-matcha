@@ -8,6 +8,7 @@
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
+    "test:coverage": "ng test --watch=false --coverage",
     "serve:ssr:Front-End": "node dist/Front-End/server/server.mjs"
   },
   "prettier": {
