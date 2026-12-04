@@ -196,10 +196,13 @@ const NAV: readonly NavItem[] = [
 				background: var(--color-surface);
 				border-block-start: 1px solid var(--color-border);
 
+				/* Six tabs share the width evenly; none may push the page wider than the phone. */
 				a {
+					flex: 1 1 0;
+					min-inline-size: 0;
 					flex-direction: column;
 					gap: 0;
-					padding: var(--space-1) var(--space-2);
+					padding: var(--space-1) 0;
 					border-radius: var(--radius-sm);
 					font-size: 0.75rem;
 				}
