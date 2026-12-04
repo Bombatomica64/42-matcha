@@ -55,6 +55,26 @@ export const routes: Routes = [
 		loadComponent: () => import("./pages/profile/profile").then((m) => m.Profile),
 	},
 	{
+		path: "users/:id",
+		title: "Profile · Matcha",
+		canActivate: [authGuard],
+		loadComponent: () => import("./pages/user-profile/user-profile").then((m) => m.UserProfile),
+	},
+	{
+		path: "me/visitors",
+		title: "Visitors · Matcha",
+		canActivate: [authGuard],
+		data: { kind: "visitors" },
+		loadComponent: () => import("./pages/people/people").then((m) => m.People),
+	},
+	{
+		path: "me/likers",
+		title: "Likes · Matcha",
+		canActivate: [authGuard],
+		data: { kind: "likers" },
+		loadComponent: () => import("./pages/people/people").then((m) => m.People),
+	},
+	{
 		path: "chat",
 		title: "Chat · Matcha",
 		canActivate: [authGuard],

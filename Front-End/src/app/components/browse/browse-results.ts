@@ -1,0 +1,68 @@
+import { ChangeDetectionStrategy, Component, input } from "@angular/core";
+import type { PublicUser } from "../../../types/matcha";
+import { InView } from "./in-view";
+import type { Pager } from "./pager";
+import { UserCard } from "./user-card";
+
+/** Grid of profile cards that loads the next page when the end comes into view. */
+@Component({
+	selector: "app-browse-results",
+	imports: [UserCard, InView],
+	changeDetection: ChangeDetectionStrategy.OnPush,
+	template: `
+		@if (pager().total(); as total) {
+			<p class="muted count">{{ total }} {{ total === 1 ? "profile" : "profiles" }}</p>
+		}
+		@if (pager().items().length) {
+			<ul class="grid">
+				@for (user of pager().items(); track user.id) {
+					<li><app-user-card [user]="user" /></li>
+				}
+			</ul>
+		} @else if (!pager().loading() && !pager().error()) {
+			<p class="empty">{{ emptyText() }}</p>
+		}
+		@if (pager().error(); as error) {
+			<p class="alert error" role="alert">
+				{{ error }}
+				<button type="button" class="btn small" (click)="pager().next()">Retry</button>
+			</p>
+		}
+		@if (pager().loading()) {
+			<p class="muted loading" role="status">Loading…</p>
+		} @else if (pager().hasMore() && !pager().error()) {
+			<div class="more" (appInView)="pager().next()">
+				<button type="button" class="btn" (click)="pager().next()">Load more</button>
+			</div>
+		}
+	`,
+	styles: `
+		:host {
+			display: grid;
+			gap: var(--space-4);
+		}
+		.grid {
+			display: grid;
+			grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+			gap: var(--space-4);
+			margin: 0;
+			padding: 0;
+			list-style: none;
+		}
+		@media (width < 30rem) {
+			.grid {
+				grid-template-columns: repeat(2, minmax(0, 1fr));
+				gap: var(--space-2);
+			}
+		}
+		.more,
+		.loading {
+			display: flex;
+			justify-content: center;
+		}
+	`,
+})
+export class BrowseResults {
+	readonly pager = input.required<Pager<PublicUser>>();
+	readonly emptyText = input("No profiles match these criteria.");
+}
