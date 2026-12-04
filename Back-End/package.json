@@ -85,7 +85,6 @@
     "tsc-alias": "^1.8.16",
     "tsx": "^4.16.0",
     "typescript": "^5.9.2",
-    "vite-tsconfig-paths": "^6.1.1",
     "vitest": "^4.1.12"
   }
 }
