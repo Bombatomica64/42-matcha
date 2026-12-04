@@ -17,6 +17,12 @@ const VIEW_KEY = "matcha.discover.view";
 
 type DiscoverView = "swipe" | "grid";
 
+function isFiltered(criteria: BrowseCriteria): boolean {
+	return (Object.keys(criteria) as (keyof BrowseCriteria)[]).some(
+		(key) => key !== "sort" && key !== "order" && criteria[key] !== EMPTY_CRITERIA[key],
+	);
+}
+
 function savedView(): DiscoverView {
 	try {
 		return localStorage.getItem(VIEW_KEY) === "grid" ? "grid" : "swipe";
@@ -26,8 +32,9 @@ function savedView(): DiscoverView {
 }
 
 /**
- * Suggested profiles, compatible both ways, nearest and most alike first. Shown as a swipe deck
- * by default, or as a grid; the choice is remembered in this browser.
+ * Suggested profiles, compatible both ways, nearest and most alike first. The page is the people
+ * and nothing else: a swipe deck by default, or a grid. Sorting, filters (subject IV.3) and the
+ * swipe/grid choice live behind one button, in a sheet; a dot on it says when filters apply.
  */
 @Component({
 	selector: "app-discover",
@@ -35,11 +42,47 @@ function savedView(): DiscoverView {
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	template: `
 		<section class="page">
-			<header class="page-header">
-				<div class="heading">
-					<p class="greeting muted">{{ greeting() }}</p>
-					<h1>Discover</h1>
-				</div>
+			<header class="top">
+				<h1 class="visually-hidden">Discover</h1>
+				<p class="greeting">{{ greeting() }}</p>
+				<button
+					type="button"
+					class="btn ghost icon-only tune"
+					aria-haspopup="dialog"
+					[attr.aria-label]="filtered() ? 'Sort and filter (filters on)' : 'Sort and filter'"
+					title="Sort and filter"
+					(click)="tuning.showModal()"
+				>
+					<app-icon name="filter" />
+					@if (filtered()) {
+						<span class="dot" aria-hidden="true"></span>
+					}
+				</button>
+			</header>
+			@if (profile.missing().length) {
+				<p class="nudge">
+					Your profile is almost ready — add {{ profile.missing().join(", ") }} on
+					<a routerLink="/profile">your profile</a> for closer suggestions.
+				</p>
+			}
+			@if (view() === "swipe") {
+				<app-swipe-deck [queue]="queue" />
+			} @else {
+				<app-browse-results
+					[pager]="pager"
+					emptyText="No one matches these filters right now. Try loosening a range or checking back later."
+				/>
+			}
+		</section>
+
+		<dialog #tuning class="tuning" aria-labelledby="tuning-title" (click)="closeOnBackdrop($event, tuning)">
+			<div class="sheet">
+				<header>
+					<h2 id="tuning-title">Sort and filter</h2>
+					<button type="button" class="btn ghost icon-only" aria-label="Close" (click)="tuning.close()">
+						<app-icon name="x" />
+					</button>
+				</header>
 				<div class="view-switch" role="group" aria-label="Show suggestions as">
 					<button
 						type="button"
@@ -60,43 +103,104 @@ function savedView(): DiscoverView {
 						<app-icon name="grid" [size]="16" /> Grid
 					</button>
 				</div>
-			</header>
-			@if (profile.missing().length) {
-				<p class="nudge">
-					Your profile is almost ready — add {{ profile.missing().join(", ") }} on
-					<a routerLink="/profile">your profile</a> for closer suggestions.
-				</p>
-			}
-			<app-browse-filters (applied)="apply($event)" />
-			@if (view() === "swipe") {
-				<app-swipe-deck [queue]="queue" />
-			} @else {
-				<app-browse-results
-					[pager]="pager"
-					emptyText="No one matches these filters right now. Try loosening a range or checking back later."
-				/>
-			}
-		</section>
+				<app-browse-filters [expanded]="true" (applied)="apply($event)" (confirmed)="tuning.close()" />
+			</div>
+		</dialog>
 	`,
 	styles: `
-		.heading {
-			display: grid;
-			gap: var(--space-1);
+		.top {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: var(--space-3);
 		}
 		.greeting {
-			font-size: var(--font-size-sm);
+			font-family: var(--font-display);
+			font-size: var(--font-size-lg);
+		}
+		.tune {
+			position: relative;
+		}
+		.dot {
+			position: absolute;
+			inset-block-start: 0.45rem;
+			inset-inline-end: 0.45rem;
+			inline-size: 0.5rem;
+			block-size: 0.5rem;
+			border-radius: 50%;
+			background: var(--color-love);
+			box-shadow: 0 0 0 2px var(--color-bg);
 		}
 		.nudge {
 			padding: var(--space-3) var(--space-4);
 			border: 1px solid var(--color-border);
-			border-inline-start: 4px solid var(--color-accent);
 			border-radius: var(--radius-sm);
 			background: var(--color-surface);
 			font-size: var(--font-size-sm);
 		}
+
+		/* The sheet: centred over the page on wide screens, rising from the bottom on phones. */
+		.tuning {
+			inline-size: min(100% - 2rem, 44rem);
+			max-block-size: min(90dvh, 52rem);
+			padding: 0;
+			animation: sheet-in 0.28s var(--ease-out);
+
+			&::backdrop {
+				animation: fade-in 0.28s ease-out;
+			}
+		}
+		.sheet {
+			display: grid;
+			gap: var(--space-4);
+			padding: var(--space-5);
+
+			header {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+			}
+			h2 {
+				font-size: var(--font-size-lg);
+			}
+		}
 		.view-switch {
 			display: flex;
 			gap: var(--space-1);
+		}
+		@keyframes sheet-in {
+			from {
+				opacity: 0;
+				translate: 0 0.75rem;
+				scale: 0.98;
+			}
+		}
+		@keyframes fade-in {
+			from {
+				opacity: 0;
+			}
+		}
+		@media (width < 40rem) {
+			.tuning {
+				inline-size: 100%;
+				max-inline-size: 100%;
+				margin: auto 0 0;
+				border-end-start-radius: 0;
+				border-end-end-radius: 0;
+				border-inline: 0;
+				border-block-end: 0;
+				animation-name: sheet-up;
+			}
+			@keyframes sheet-up {
+				from {
+					translate: 0 100%;
+				}
+			}
+		}
+		@media (prefers-reduced-motion: reduce) {
+			.tuning {
+				animation-name: fade-in;
+			}
 		}
 	`,
 })
@@ -104,6 +208,8 @@ export class Discover {
 	private readonly users = inject(UsersService);
 	protected readonly profile = inject(ProfileService);
 	private criteria: BrowseCriteria = { ...EMPTY_CRITERIA };
+	/** True when any filter narrows the suggestions (sorting alone does not count). */
+	protected readonly filtered = signal(false);
 
 	protected readonly view = signal<DiscoverView>(savedView());
 	protected readonly greeting = computed(() => timeGreeting(this.profile.profile()?.first_name));
@@ -131,7 +237,13 @@ export class Discover {
 
 	protected apply(criteria: BrowseCriteria): void {
 		this.criteria = criteria;
+		this.filtered.set(isFiltered(criteria));
 		void this.load();
+	}
+
+	/** A click on the backdrop lands on the dialog itself, outside the sheet: close. */
+	protected closeOnBackdrop(event: MouseEvent, dialog: HTMLDialogElement): void {
+		if (event.target === dialog) dialog.close();
 	}
 
 	private load(): Promise<void> {
