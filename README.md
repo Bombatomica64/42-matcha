@@ -69,3 +69,25 @@ npx ng build            # must build without errors or warnings
 ## Secrets
 
 All credentials live in git-ignored `.env` files. Only the `*.env.example` templates are committed.
+
+## OAuth (bonus)
+
+Sign-in with **42** and **Google** (plus an optional University SAML IdP) is off until its variables are set in `Back-End/.env`. `GET /auth/providers` lists the providers that are set, and the login and register pages only show buttons for those.
+
+The flow: the provider redirects to the API callback. The API finds the user (by linked identity, then by e-mail) or creates an activated account with an unusable random password. It then redirects the browser to `${CORS_ORIGIN}/oauth/callback?code=…`. The code is random, single-use and valid for 60 s, and only its hash is kept in Redis. The Angular page trades it via `POST /auth/oauth/exchange {code}` for the same payload as `POST /auth/login`. On any failure the browser lands on `/login?error=oauth_failed`.
+
+**42 intra.** Go to <https://profile.intra.42.fr/oauth/applications/new>. For the redirect URI, enter `http://localhost:3000/auth/fortytwo/callback` locally, or `https://<api host>/auth/fortytwo/callback` in production. The scope is `public`. Then set:
+
+```
+FORTYTWO_CLIENT_ID=<UID>
+FORTYTWO_CLIENT_SECRET=<SECRET>
+FORTYTWO_CALLBACK_URL=http://localhost:3000/auth/fortytwo/callback
+```
+
+**Google.** In Google Cloud Console, open *APIs & Services → Credentials*, choose *Create credentials → OAuth client ID* and pick *Web application*. Add the authorised redirect URI `http://localhost:3000/auth/google/callback` (or the production API host). The consent screen needs the `email` and `profile` scopes. Then set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_CALLBACK_URL`.
+
+`CORS_ORIGIN` must be the frontend origin, because the callbacks redirect there. An existing database needs the `fortytwo` row from the end of `Db/init.sql`:
+
+```sql
+INSERT INTO auth_providers(key, name, type) VALUES ('fortytwo', '42', 'oauth2') ON CONFLICT (key) DO NOTHING;
+```

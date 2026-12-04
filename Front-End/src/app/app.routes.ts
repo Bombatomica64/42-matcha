@@ -30,6 +30,11 @@ export const routes: Routes = [
 		loadComponent: () => import("./pages/reset-password/reset-password").then((m) => m.ResetPassword),
 	},
 	{
+		path: "oauth/callback",
+		title: "Signing in · Matcha",
+		loadComponent: () => import("./pages/oauth-callback/oauth-callback").then((m) => m.OAuthCallback),
+	},
+	{
 		path: "auth/verifyEmail",
 		title: "Email confirmation · Matcha",
 		loadComponent: () => import("./pages/verify-email/verify-email").then((m) => m.VerifyEmail),

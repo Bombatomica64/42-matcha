@@ -10,7 +10,7 @@ import {
 } from "@angular/core";
 import { Router } from "@angular/router";
 import type * as Leaflet from "leaflet";
-import type { Subscription } from "rxjs";
+import { Api, apiErrorMessage } from "../../services/api";
 import {
 	type LatLngLiteral,
 	type MapBox,
@@ -86,7 +86,8 @@ export function boundsToBoxes(
 	encapsulation: ViewEncapsulation.None,
 })
 export class UsersMap {
-	private readonly api = inject(UsersMapApi);
+	private readonly api = inject(Api);
+	private readonly usersMap = inject(UsersMapApi);
 	private readonly router = inject(Router);
 	private readonly destroyRef = inject(DestroyRef);
 	private readonly mapEl = viewChild.required<ElementRef<HTMLDivElement>>("mapEl");
@@ -106,7 +107,8 @@ export class UsersMap {
 	private accuracyCircle: Leaflet.Circle | null = null;
 	private points: UserMapPoint[] = [];
 	private debounceTimer: ReturnType<typeof setTimeout> | null = null;
-	private pending: Subscription | null = null;
+	/** Bumped on every fetch so a slower, older response cannot overwrite a newer one. */
+	private fetchSeq = 0;
 
 	constructor() {
 		// Leaflet needs a real DOM: initialise after the first browser render only.
@@ -137,7 +139,7 @@ export class UsersMap {
 				};
 				this.showSelf(here, position.coords.accuracy);
 				this.map?.setView([here.latitude, here.longitude], Math.max(this.map.getZoom(), 14));
-				if (this.saveLocation()) this.persistLocation(here);
+				if (this.saveLocation()) void this.persistLocation(here);
 				else this.status.set(`Located within about ${Math.round(position.coords.accuracy)} m.`);
 			},
 			(error) => {
@@ -152,12 +154,14 @@ export class UsersMap {
 		);
 	}
 
-	private persistLocation(location: LatLngLiteral): void {
+	private async persistLocation(location: LatLngLiteral): Promise<void> {
 		this.status.set("Saving your location…");
-		this.api.saveOwnLocation(location).subscribe({
-			next: () => this.status.set("Your profile location was updated."),
-			error: () => this.status.set("Could not save your location. Please try again."),
-		});
+		try {
+			await this.usersMap.saveOwnLocation(location);
+			this.status.set("Your profile location was updated.");
+		} catch (error) {
+			this.status.set(apiErrorMessage(error, "Could not save your location. Please try again."));
+		}
 	}
 
 	private async init(): Promise<void> {
@@ -180,21 +184,21 @@ export class UsersMap {
 		// The container may still be settling its height on first paint.
 		setTimeout(() => this.map?.invalidateSize(), 0);
 
-		this.api.ownLocation().subscribe({
-			next: (location) => {
-				if (location) {
-					this.showSelf(location, null);
-					this.map?.setView([location.latitude, location.longitude], 13);
-				} else {
-					this.scheduleFetch();
-				}
-				void this.useGrantedGeolocation();
-			},
-			error: () => {
-				this.status.set("Could not load your profile location.");
-				this.scheduleFetch();
-			},
-		});
+		let location: LatLngLiteral | null;
+		try {
+			location = await this.usersMap.ownLocation();
+		} catch (error) {
+			this.status.set(apiErrorMessage(error, "Could not load your profile location."));
+			this.scheduleFetch();
+			return;
+		}
+		if (location) {
+			this.showSelf(location, null);
+			this.map?.setView([location.latitude, location.longitude], 13);
+		} else {
+			this.scheduleFetch();
+		}
+		void this.useGrantedGeolocation();
 	}
 
 	/** Centre on the live position only when the user already allowed it: never prompt on load. */
@@ -254,30 +258,30 @@ export class UsersMap {
 
 	private scheduleFetch(): void {
 		if (this.debounceTimer) clearTimeout(this.debounceTimer);
-		this.debounceTimer = setTimeout(() => this.fetchVisible(), FETCH_DEBOUNCE_MS);
+		this.debounceTimer = setTimeout(() => void this.fetchVisible(), FETCH_DEBOUNCE_MS);
 	}
 
-	private fetchVisible(): void {
+	private async fetchVisible(): Promise<void> {
 		const map = this.map;
 		if (!map) return;
 		const b = map.getBounds();
 		const boxes = boundsToBoxes(b.getSouth(), b.getWest(), b.getNorth(), b.getEast());
 		if (boxes.length === 0) return;
-		this.pending?.unsubscribe();
+		const seq = ++this.fetchSeq;
 		this.loading.set(true);
-		this.pending = this.api.usersInBoxes(boxes, MAX_MARKERS).subscribe({
-			next: (response) => {
-				this.loading.set(false);
-				this.points = response.data;
-				this.truncated.set(response.truncated);
-				this.visibleCount.set(response.data.length);
-				this.renderMarkers();
-			},
-			error: () => {
-				this.loading.set(false);
-				this.status.set("Could not load people for this area.");
-			},
-		});
+		try {
+			const response = await this.usersMap.usersInBoxes(boxes, MAX_MARKERS);
+			if (seq !== this.fetchSeq) return;
+			this.points = response.data;
+			this.truncated.set(response.truncated);
+			this.visibleCount.set(response.data.length);
+			this.renderMarkers();
+		} catch (error) {
+			if (seq !== this.fetchSeq) return;
+			this.status.set(apiErrorMessage(error, "Could not load people for this area."));
+		} finally {
+			if (seq === this.fetchSeq) this.loading.set(false);
+		}
 	}
 
 	private renderMarkers(): void {
@@ -335,7 +339,7 @@ export class UsersMap {
 	private avatarElement(user: UserMapPoint): HTMLElement {
 		const wrap = document.createElement("span");
 		wrap.className = user.online_status ? "map-avatar is-online" : "map-avatar";
-		const photo = this.api.photoUrl(user.main_photo_url);
+		const photo = this.api.mediaUrl(user.main_photo_url);
 		if (photo) {
 			const img = document.createElement("img");
 			img.src = photo;
@@ -358,7 +362,7 @@ export class UsersMap {
 			void this.router.navigate(["/users", user.id]);
 		});
 
-		const photo = this.api.photoUrl(user.main_photo_url);
+		const photo = this.api.mediaUrl(user.main_photo_url);
 		if (photo) {
 			const img = document.createElement("img");
 			img.className = "map-popup__photo";
@@ -381,7 +385,7 @@ export class UsersMap {
 
 	private teardown(): void {
 		if (this.debounceTimer) clearTimeout(this.debounceTimer);
-		this.pending?.unsubscribe();
+		this.fetchSeq++;
 		this.map?.off();
 		this.map?.remove();
 		this.map = null;

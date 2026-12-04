@@ -27,6 +27,12 @@ export class AuthService {
 		this.tokens.setToken(res.token);
 	}
 
+	/** Bonus OAuth: trade the single-use code from /oauth/callback for a session. */
+	async completeOAuth(code: string): Promise<void> {
+		const res = await this.api.post<LoginResponse>("/auth/oauth/exchange", { code });
+		this.tokens.setToken(res.token);
+	}
+
 	register(body: RegisterRequest): Promise<MessageResponse> {
 		return this.api.post<MessageResponse>("/auth/register", body);
 	}

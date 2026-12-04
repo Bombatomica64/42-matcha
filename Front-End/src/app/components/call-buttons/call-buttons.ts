@@ -1,21 +1,15 @@
-import { HttpClient } from "@angular/common/http";
 import { Component, computed, effect, inject, input, signal } from "@angular/core";
 import { toSignal } from "@angular/core/rxjs-interop";
 import { ActivatedRoute } from "@angular/router";
-import { firstValueFrom, map } from "rxjs";
-import { environment } from "../../../environments/environment";
+import { map } from "rxjs";
+import { Api } from "../../services/api";
 import { type CallKind, CallService } from "../../services/call.service";
 import { TokenStore } from "../../services/token-store";
+import { UsersService } from "../../services/users";
 
 interface ChatRoomParticipants {
 	user1_id?: string;
 	user2_id?: string;
-}
-
-interface PeerProfile {
-	first_name?: string;
-	username?: string;
-	name?: string;
 }
 
 /**
@@ -97,7 +91,8 @@ export class CallButtons {
 	readonly peerName = input<string | null>(null);
 
 	private readonly calls = inject(CallService);
-	private readonly http = inject(HttpClient);
+	private readonly api = inject(Api);
+	private readonly users = inject(UsersService);
 	private readonly tokenStore = inject(TokenStore);
 	private readonly roomId = toSignal(
 		inject(ActivatedRoute).paramMap.pipe(map((p) => p.get("id"))),
@@ -134,11 +129,7 @@ export class CallButtons {
 	private async resolveFromRoom(roomId: string): Promise<void> {
 		this.resolvedPeerId.set(null);
 		try {
-			const room = await firstValueFrom(
-				this.http.get<ChatRoomParticipants>(
-					`${environment.apiUrl}/chat/${encodeURIComponent(roomId)}`,
-				),
-			);
+			const room = await this.api.get<ChatRoomParticipants>(`/chat/${encodeURIComponent(roomId)}`);
 			const me = this.tokenStore.userId();
 			const other = room.user1_id === me ? room.user2_id : room.user1_id;
 			if (this.roomId() === roomId) this.resolvedPeerId.set(other ?? null);
@@ -149,11 +140,9 @@ export class CallButtons {
 
 	private async resolveName(userId: string): Promise<void> {
 		try {
-			const profile = await firstValueFrom(
-				this.http.get<PeerProfile>(`${environment.apiUrl}/users/${encodeURIComponent(userId)}`),
-			);
+			const user = await this.users.get(userId);
 			if (this.targetId() === userId) {
-				this.resolvedName.set(profile.first_name || profile.name || profile.username || null);
+				this.resolvedName.set(user.first_name || user.name || null);
 			}
 		} catch {
 			this.resolvedName.set(null);

@@ -94,7 +94,7 @@ export class PhotoEditor {
 	);
 	protected readonly editing = computed(() => this.source() !== null);
 
-	// Editor settings. TODO(signal-forms): move to a Signal Form once on Angular >= 21.
+	// Editor settings: live controls that drive the preview, not a submitted form.
 	protected readonly orientation = signal<Orientation>(IDENTITY_ORIENTATION);
 	protected readonly aspect = signal<number | null>(null);
 	protected readonly crop = signal<Rect>({ x: 0, y: 0, width: 0, height: 0 });

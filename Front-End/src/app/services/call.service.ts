@@ -1,9 +1,8 @@
 import { isPlatformBrowser } from "@angular/common";
-import { HttpClient } from "@angular/common/http";
 import { Injectable, inject, PLATFORM_ID, signal } from "@angular/core";
-import { firstValueFrom } from "rxjs";
 import { io, type Socket } from "socket.io-client";
 import { environment } from "../../environments/environment";
+import { Api } from "./api";
 import { TokenStore } from "./token-store";
 
 /**
@@ -104,7 +103,7 @@ export function describeMediaError(err: unknown, kind: CallKind): string {
 
 @Injectable({ providedIn: "root" })
 export class CallService {
-	private readonly http = inject(HttpClient);
+	private readonly api = inject(Api);
 	private readonly tokenStore = inject(TokenStore);
 	private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
@@ -337,9 +336,7 @@ export class CallService {
 	private async loadIceServers(): Promise<RTCIceServer[]> {
 		if (this.iceServers) return this.iceServers;
 		try {
-			const res = await firstValueFrom(
-				this.http.get<{ iceServers: RTCIceServer[] }>(`${environment.apiUrl}/calls/ice-servers`),
-			);
+			const res = await this.api.get<{ iceServers: RTCIceServer[] }>("/calls/ice-servers");
 			this.iceServers = res.iceServers?.length ? res.iceServers : DEFAULT_ICE;
 		} catch {
 			this.iceServers = DEFAULT_ICE;

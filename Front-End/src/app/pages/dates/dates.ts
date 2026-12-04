@@ -1,9 +1,8 @@
 import { DatePipe } from "@angular/common";
 import { Component, computed, inject, type OnInit, signal } from "@angular/core";
 import { RouterLink } from "@angular/router";
-import { forkJoin } from "rxjs";
+import { Api, apiErrorMessage } from "../../services/api";
 import {
-	apiErrorMessage,
 	type DateAction,
 	type DateParticipant,
 	type DateProposal,
@@ -27,7 +26,8 @@ interface Tab {
 	styleUrl: "./dates.scss",
 })
 export class Dates implements OnInit {
-	private readonly api = inject(DatesApi);
+	private readonly api = inject(Api);
+	private readonly dates = inject(DatesApi);
 
 	readonly tabs: readonly Tab[] = [
 		{ scope: "upcoming", label: "Upcoming", empty: "No confirmed dates yet." },
@@ -55,7 +55,7 @@ export class Dates implements OnInit {
 	);
 
 	ngOnInit(): void {
-		this.reload();
+		void this.reload();
 	}
 
 	select(scope: DateScope): void {
@@ -72,23 +72,21 @@ export class Dates implements OnInit {
 		if (target instanceof HTMLElement) target.focus();
 	}
 
-	reload(): void {
+	async reload(): Promise<void> {
 		this.loading.set(true);
 		this.error.set(null);
-		forkJoin({
-			upcoming: this.api.list("upcoming"),
-			pending: this.api.list("pending"),
-			past: this.api.list("past"),
-		}).subscribe({
-			next: (lists) => {
-				this.lists.set(lists);
-				this.loading.set(false);
-			},
-			error: (error: unknown) => {
-				this.loading.set(false);
-				this.error.set(apiErrorMessage(error, "Could not load your dates."));
-			},
-		});
+		try {
+			const [upcoming, pending, past] = await Promise.all([
+				this.dates.list("upcoming"),
+				this.dates.list("pending"),
+				this.dates.list("past"),
+			]);
+			this.lists.set({ upcoming, pending, past });
+		} catch (error) {
+			this.error.set(apiErrorMessage(error, "Could not load your dates."));
+		} finally {
+			this.loading.set(false);
+		}
 	}
 
 	partner(date: DateProposal): DateParticipant {
@@ -96,7 +94,7 @@ export class Dates implements OnInit {
 	}
 
 	photo(person: DateParticipant): string | null {
-		return this.api.photoUrl(person.main_photo_url);
+		return this.api.mediaUrl(person.main_photo_url);
 	}
 
 	canAnswer(date: DateProposal): boolean {
@@ -114,21 +112,19 @@ export class Dates implements OnInit {
 		return date.status === "accepted" && this.isFuture(date);
 	}
 
-	act(date: DateProposal, action: DateAction): void {
+	async act(date: DateProposal, action: DateAction): Promise<void> {
 		if (this.busyId()) return;
 		this.busyId.set(date.id);
 		this.error.set(null);
-		this.api.act(date.id, action).subscribe({
-			next: () => {
-				this.busyId.set(null);
-				this.reload();
-			},
-			error: (error: unknown) => {
-				this.busyId.set(null);
-				this.error.set(apiErrorMessage(error, "That did not work. Please try again."));
-				this.reload();
-			},
-		});
+		try {
+			await this.dates.act(date.id, action);
+			this.busyId.set(null);
+			await this.reload();
+		} catch (error) {
+			this.busyId.set(null);
+			await this.reload();
+			this.error.set(apiErrorMessage(error, "That did not work. Please try again."));
+		}
 	}
 
 	addToCalendar(date: DateProposal): void {

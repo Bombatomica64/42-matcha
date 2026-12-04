@@ -413,3 +413,8 @@ CREATE TABLE IF NOT EXISTS date_proposals (
 
 CREATE INDEX IF NOT EXISTS idx_date_proposals_proposer ON date_proposals(proposer_id, starts_at);
 CREATE INDEX IF NOT EXISTS idx_date_proposals_recipient ON date_proposals(recipient_id, starts_at);
+
+-- Bonus: OAuth (42 intra sign-in; see Back-End/src/auth/fortytwo.client.ts)
+INSERT INTO auth_providers(key, name, type)
+    VALUES ('fortytwo', '42', 'oauth2')
+ON CONFLICT (key) DO NOTHING;
