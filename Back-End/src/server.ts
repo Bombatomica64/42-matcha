@@ -11,6 +11,7 @@ import hashtagRoutes from "@routes/hashtag.routes";
 import notificationRoutes from "@routes/notification.routes";
 import photoRoutes from "@routes/photo.routes";
 import userRoutes from "@routes/user.routes";
+import usersMapRoutes from "@routes/users-map.routes";
 import { errorBody, HttpError } from "@utils/http";
 import cors from "cors";
 import express, { type Express, type NextFunction, type Request, type Response } from "express";
@@ -237,6 +238,7 @@ app.use(jwtMiddleware);
 
 // API Routes
 app.use("/auth", authLimiter, authRoutes());
+app.use("/users/map", usersMapRoutes());
 app.use("/users", userRoutes());
 app.use("/photos", photoRoutes());
 app.use("/hashtags", hashtagRoutes());
