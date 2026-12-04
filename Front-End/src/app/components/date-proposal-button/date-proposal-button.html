@@ -1,10 +1,17 @@
-<button type="button" class="dpb-trigger" (click)="open()" [disabled]="!target()">
+<button
+  type="button"
+  class="dpb-trigger"
+  aria-label="Propose a date"
+  title="Propose a date"
+  (click)="open()"
+  [disabled]="!target()"
+>
   <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18">
     <rect x="3" y="5" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2" />
     <path d="M3 10h18M8 3v4M16 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
     <path d="M12 13.5l.9 1.8 2 .3-1.45 1.4.35 2-1.8-.95-1.8.95.35-2-1.45-1.4 2-.3z" fill="currentColor" />
   </svg>
-  <span>Propose a date</span>
+  <span class="dpb-trigger-label">Propose a date</span>
 </button>
 
 <dialog #dialog class="dpb-dialog" aria-labelledby="dpb-title" (click)="onDialogClick($event)">
@@ -22,7 +29,28 @@
 
     @if (sent()) {
       <div class="dpb-sent" role="status">
-        <p>Invitation sent! You will be notified when they answer.</p>
+        <div class="dpb-seal" aria-hidden="true">
+          <svg class="dpb-cup" viewBox="0 0 100 100" focusable="false">
+            <path
+              class="steam"
+              d="M39 24c0-5 4-7 4-12M55 26c0-5 4-7 4-12"
+              fill="none"
+              stroke-width="2.4"
+              stroke-linecap="round"
+            />
+            <path
+              class="bowl"
+              d="M22 40h56c-1 22-11 35-28 35S23 62 22 40Z"
+              fill="none"
+              stroke-width="3"
+              stroke-linejoin="round"
+            />
+            <path class="bowl" d="M36 76h28M16 83h68" fill="none" stroke-width="2.6" stroke-linecap="round" />
+          </svg>
+          <span class="dpb-hanko">Sent</span>
+        </div>
+        <p class="dpb-sent-title">Invitation sent!</p>
+        <p class="dpb-sent-note">You will be notified when they answer.</p>
         <button type="button" class="dpb-primary" (click)="close()">Done</button>
       </div>
     } @else {
@@ -47,11 +75,16 @@
             id="dpb-place"
             type="text"
             autocomplete="off"
-            placeholder="Café, park, museum…"
+            placeholder="Tea house, park, museum…"
             [formField]="dateForm.place"
             [attr.aria-invalid]="dateForm.place().touched() && dateForm.place().invalid()"
             aria-describedby="dpb-place-error"
           />
+          <div class="dpb-ideas" role="group" aria-label="Place ideas">
+            @for (idea of placeIdeas; track idea) {
+              <button type="button" class="dpb-idea" (click)="pickPlace(idea)">{{ idea }}</button>
+            }
+          </div>
           <app-field-errors [field]="dateForm.place" errorId="dpb-place-error" />
         </div>
 

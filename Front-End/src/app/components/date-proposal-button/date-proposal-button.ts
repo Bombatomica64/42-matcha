@@ -32,6 +32,7 @@ export interface DateFormValue {
 
 const PLACE_MAX = 120;
 const NOTE_MAX = 500;
+const PLACE_IDEAS: readonly string[] = ["Tea house", "Park walk", "Art museum", "Local café"];
 
 /** Problem with the chosen start, or null. Same rule as the server (POST /dates). */
 function startsAtProblem(startsAt: string, now = Date.now()): string | null {
@@ -76,6 +77,7 @@ export class DateProposalButton {
 	readonly proposed = output<DateProposal>();
 
 	protected readonly noteMax = NOTE_MAX;
+	protected readonly placeIdeas = PLACE_IDEAS;
 	protected readonly serverError = signal<string | null>(null);
 	protected readonly sent = signal(false);
 	protected readonly minStart = signal(toLocalInputValue(new Date()));
@@ -145,6 +147,10 @@ export class DateProposalButton {
 
 	close(): void {
 		this.dialog().nativeElement.close();
+	}
+
+	protected pickPlace(idea: string): void {
+		this.dateForm.place().value.set(idea);
 	}
 
 	/** Close when the click lands on the backdrop, outside the dialog box. */

@@ -12,6 +12,8 @@ import { Api } from "../../services/api";
 		"[class.own]": "own()",
 		"[class.fresh]": "fresh()",
 		"[class.first]": "first()",
+		"[class.grouped-prev]": "groupedPrev()",
+		"[class.grouped-next]": "groupedNext()",
 	},
 	template: `
 		<div class="bubble">
@@ -29,7 +31,9 @@ import { Api } from "../../services/api";
 			@if (message().content) {
 				<p>{{ message().content }}</p>
 			}
-			<time [attr.datetime]="message().created_at">{{ message().created_at | date: "short" }}</time>
+			<time [attr.datetime]="message().created_at" [attr.title]="message().created_at | date: 'medium'">
+				{{ message().created_at | date: "HH:mm" }}
+			</time>
 		</div>
 	`,
 	styles: `
@@ -51,6 +55,23 @@ import { Api } from "../../services/api";
 		:host(.own) .bubble {
 			background: var(--color-accent);
 			color: var(--color-on-accent);
+			border-end-start-radius: var(--radius-lg);
+			border-end-end-radius: var(--radius-sm);
+		}
+		:host(.grouped-prev) {
+			margin-block-start: calc(-1 * var(--space-1));
+		}
+		:host(.grouped-prev) .bubble {
+			border-start-start-radius: var(--radius-sm);
+		}
+		:host(.own.grouped-prev) .bubble {
+			border-start-start-radius: var(--radius-lg);
+			border-start-end-radius: var(--radius-sm);
+		}
+		:host(.grouped-next) .bubble {
+			border-end-start-radius: var(--radius-sm);
+		}
+		:host(.own.grouped-next) .bubble {
 			border-end-start-radius: var(--radius-lg);
 			border-end-end-radius: var(--radius-sm);
 		}
@@ -103,5 +124,7 @@ export class ChatMessage {
 	readonly own = input(false);
 	readonly fresh = input(false);
 	readonly first = input(false);
+	readonly groupedPrev = input(false);
+	readonly groupedNext = input(false);
 	protected readonly media = computed(() => this.api.mediaUrl(this.message().media_file_path) ?? "");
 }

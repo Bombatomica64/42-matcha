@@ -26,6 +26,7 @@ import { Api, apiErrorMessage } from "../../services/api";
 import { type ChatSocketError, ChatService, MESSAGE_MAX } from "../../services/chat";
 import { NotificationService } from "../../services/notification";
 import { TokenStore } from "../../services/token-store";
+import { dayDividerLabel, dayKey, isGroupedWith, pickIcebreakers } from "./icebreakers";
 
 @Component({
 	selector: "app-chat-room",
@@ -43,11 +44,13 @@ import { TokenStore } from "../../services/token-store";
 					}
 					<span>
 						<strong>{{ other.first_name }} {{ other.last_name }}</strong>
-						<span class="muted status">{{ other.online_status ? "Online" : "Offline" }}</span>
+						<span class="muted status" [class.online]="other.online_status">
+							{{ other.online_status ? "Online" : "Offline" }}
+						</span>
 					</span>
 				</a>
 				<app-call-buttons [peerId]="other.id" [peerName]="other.first_name" />
-				<app-date-proposal-button [chatRoomId]="id()" />
+				<app-date-proposal-button [chatRoomId]="id()" [partnerName]="other.first_name" />
 			}
 		</header>
 
@@ -57,12 +60,17 @@ import { TokenStore } from "../../services/token-store";
 					Load earlier messages
 				</button>
 			}
-			@for (m of messages(); track m.id) {
+			@for (item of decoratedMessages(); track item.message.id) {
+				@if (item.dayLabel; as day) {
+					<p class="day-divider" role="separator"><span>{{ day }}</span></p>
+				}
 				<app-chat-message
-					[message]="m"
-					[own]="m.sender_id === me()"
-					[fresh]="freshIds().has(m.id)"
-					[first]="messages().length === 1 && freshIds().has(m.id)"
+					[message]="item.message"
+					[own]="item.message.sender_id === me()"
+					[fresh]="freshIds().has(item.message.id)"
+					[first]="messages().length === 1 && freshIds().has(item.message.id)"
+					[groupedPrev]="item.groupedPrev"
+					[groupedNext]="item.groupedNext"
 				/>
 			} @empty {
 				@if (!loading()) {
@@ -79,6 +87,16 @@ import { TokenStore } from "../../services/token-store";
 								Break the ice with {{ o.first_name }} — or propose a date once you've chatted.
 							</p>
 						}
+						<div class="starters" role="group" aria-label="Conversation starters">
+							@for (prompt of starters(); track prompt) {
+								<button type="button" class="starter" (click)="useStarter(prompt)">
+									{{ prompt }}
+								</button>
+							}
+						</div>
+						<button type="button" class="btn ghost small shuffle" (click)="shuffleStarters()">
+							More ideas
+						</button>
 					</div>
 				}
 			}
@@ -91,13 +109,21 @@ import { TokenStore } from "../../services/token-store";
 		<form class="composer" [formRoot]="composer" novalidate autocomplete="off">
 			<label for="message" class="visually-hidden">Message</label>
 			<textarea
+				#messageInput
 				id="message"
 				rows="1"
 				placeholder="Write a message…"
 				[formField]="composer.content"
 				(keydown.enter)="onEnter($event)"
 			></textarea>
-			<button type="submit" class="btn primary icon-only" aria-label="Send" [disabled]="composer().submitting()">
+			<button
+				type="submit"
+				class="btn primary icon-only send-btn"
+				[class.launching]="sending()"
+				aria-label="Send"
+				[disabled]="composer().submitting()"
+				(animationend)="sending.set(false)"
+			>
 				<app-icon name="send" [size]="18" />
 			</button>
 			<app-field-errors class="composer-errors" [field]="composer.content" />
@@ -126,10 +152,29 @@ import { TokenStore } from "../../services/token-store";
 			gap: var(--space-2);
 			color: inherit;
 			text-decoration: none;
+			min-inline-size: 0;
+
+			> span {
+				display: grid;
+				min-inline-size: 0;
+			}
 		}
 		.status {
-			display: block;
+			display: flex;
+			align-items: center;
+			gap: var(--space-1);
 			font-size: var(--font-size-sm);
+
+			&::before {
+				content: "";
+				inline-size: 0.5rem;
+				block-size: 0.5rem;
+				border-radius: 50%;
+				background: var(--color-border);
+			}
+			&.online::before {
+				background: var(--color-online);
+			}
 		}
 		.back {
 			display: none;
@@ -151,7 +196,7 @@ import { TokenStore } from "../../services/token-store";
 			display: grid;
 			justify-items: center;
 			gap: var(--space-2);
-			padding: var(--space-6) var(--space-4);
+			padding: var(--space-4) var(--space-3);
 			text-align: center;
 		}
 		.pair-mark {
@@ -172,9 +217,79 @@ import { TokenStore } from "../../services/token-store";
 			font-size: var(--font-size-lg);
 			color: var(--color-text);
 		}
+		.day-divider {
+			display: flex;
+			align-items: center;
+			gap: var(--space-3);
+			margin-block: var(--space-2);
+			color: var(--color-text-muted);
+			font-size: 0.78rem;
+
+			&::before,
+			&::after {
+				content: "";
+				flex: 1;
+				block-size: 1px;
+				background: var(--color-border);
+			}
+		}
 		.room-empty-detail {
 			max-inline-size: 34ch;
 			font-size: var(--font-size-sm);
+		}
+		.starters {
+			display: flex;
+			flex-wrap: wrap;
+			justify-content: center;
+			gap: var(--space-2);
+			max-inline-size: 34rem;
+			margin-block-start: var(--space-2);
+		}
+		.starter {
+			padding: var(--space-2) var(--space-3);
+			border: 1px solid var(--color-border);
+			border-radius: var(--radius-full);
+			background: var(--color-bg);
+			color: var(--color-text);
+			font: inherit;
+			font-size: var(--font-size-sm);
+			text-align: start;
+			cursor: pointer;
+			transition: border-color 0.16s, background-color 0.16s, transform 0.16s var(--ease-out);
+
+			&:hover {
+				border-color: var(--color-accent);
+				background: var(--color-accent-soft);
+				transform: translateY(-1px);
+			}
+		}
+		.shuffle {
+			color: var(--color-text-muted);
+		}
+		.send-btn.launching app-icon {
+			animation: send-launch 280ms var(--ease-out);
+		}
+		@keyframes send-launch {
+			0% {
+				transform: translate(0, 0) scale(1);
+			}
+			45% {
+				transform: translate(3px, -3px) scale(0.92);
+			}
+			100% {
+				transform: translate(0, 0) scale(1);
+			}
+		}
+		@media (prefers-reduced-motion: reduce) {
+			.starter {
+				transition: none;
+			}
+			.starter:hover {
+				transform: none;
+			}
+			.send-btn.launching app-icon {
+				animation: none;
+			}
 		}
 		.alert {
 			margin: 0 var(--space-3) var(--space-2);
@@ -207,6 +322,13 @@ import { TokenStore } from "../../services/token-store";
 			.back {
 				display: inline-flex;
 			}
+			.pair-mark {
+				block-size: 2.25rem;
+			}
+			.starter {
+				padding: var(--space-1) var(--space-3);
+				font-size: 0.82rem;
+			}
 		}
 	`,
 })
@@ -221,6 +343,7 @@ export class ChatRoom implements OnDestroy {
 	protected readonly me = inject(TokenStore).userId;
 
 	private readonly scroller = viewChild.required<ElementRef<HTMLElement>>("scroller");
+	private readonly messageInput = viewChild<ElementRef<HTMLTextAreaElement>>("messageInput");
 
 	protected readonly enso = ENSO_PATH;
 	protected readonly messages = signal<Message[]>([]);
@@ -228,7 +351,25 @@ export class ChatRoom implements OnDestroy {
 	protected readonly loading = signal(false);
 	protected readonly hasOlder = signal(false);
 	protected readonly error = signal<string | null>(null);
+	protected readonly sending = signal(false);
+	private readonly starterOffset = signal(0);
 	private page = 1;
+
+	protected readonly starters = computed(() => pickIcebreakers(this.starterOffset(), 3));
+	protected readonly decoratedMessages = computed(() => {
+		const list = this.messages();
+		return list.map((message, i) => {
+			const prev = list[i - 1];
+			const next = list[i + 1];
+			const showDay = !prev || dayKey(prev.created_at) !== dayKey(message.created_at);
+			return {
+				message,
+				dayLabel: showDay ? dayDividerLabel(message.created_at) : null,
+				groupedPrev: isGroupedWith(prev, message),
+				groupedNext: next ? isGroupedWith(message, next) : false,
+			};
+		});
+	});
 
 	protected readonly room = computed(() => this.chat.rooms().find((r) => r.id === this.id()) ?? null);
 	protected readonly other = computed(() => {
@@ -249,6 +390,7 @@ export class ChatRoom implements OnDestroy {
 		{
 			submission: {
 				action: async (f) => {
+					this.sending.set(true);
 					this.chat.send(this.id(), f.content().value().trim());
 					f().reset({ content: "" });
 					return undefined;
@@ -331,6 +473,15 @@ export class ChatRoom implements OnDestroy {
 		} finally {
 			this.loading.set(false);
 		}
+	}
+
+	protected useStarter(text: string): void {
+		this.composer.content().value.set(text);
+		this.messageInput()?.nativeElement.focus();
+	}
+
+	protected shuffleStarters(): void {
+		this.starterOffset.update((n) => n + 3);
 	}
 
 	protected onEnter(event: Event): void {
