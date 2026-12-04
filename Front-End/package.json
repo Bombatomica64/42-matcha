@@ -8,6 +8,7 @@
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
+    "test:coverage": "ng test --watch=false --coverage",
     "serve:ssr:Front-End": "node dist/Front-End/server/server.mjs"
   },
   "prettier": {
@@ -47,6 +48,7 @@
     "@angular/compiler-cli": "^22.3.2",
     "@types/express": "^5.0.1",
     "@types/node": "^26.6.11",
+    "@vitest/coverage-v8": "^4.1.12",
     "jsdom": "^31.0.1",
     "typescript": "~6.0.3",
     "vitest": "^4.1.12"

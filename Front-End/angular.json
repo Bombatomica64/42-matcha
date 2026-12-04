@@ -121,7 +121,20 @@
           "builder": "@angular/build:unit-test",
           "options": {
             "runner": "vitest",
-            "buildTarget": "::development"
+            "buildTarget": "::development",
+            "coverageInclude": [
+              "src/app/services/**/*.ts",
+              "src/app/components/browse/{pager,swipe-queue,browse-query}.ts",
+              "src/app/components/forms/{rules,prefilled}.ts",
+              "src/app/components/photo-editor/photo-geometry.ts"
+            ],
+            "coverageExclude": ["**/*.spec.ts"],
+            "coverageThresholds": {
+              "lines": 85,
+              "statements": 85,
+              "functions": 85,
+              "branches": 75
+            }
           }
         }
       }
