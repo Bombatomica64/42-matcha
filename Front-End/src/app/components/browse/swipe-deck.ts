@@ -454,6 +454,7 @@ export class SwipeDeck {
 
 	protected readonly drag = signal<Drag | null>(null);
 	protected readonly flying = signal<Flying | null>(null);
+	private flyTimer: ReturnType<typeof setTimeout> | undefined;
 	protected readonly lastPassed = signal<PublicUser | null>(null);
 	protected readonly match = signal<PublicUser | null>(null);
 	protected readonly needsPhoto = signal(false);
@@ -522,13 +523,14 @@ export class SwipeDeck {
 	}
 
 	protected async decide(decision: Decision): Promise<void> {
-		if (this.flying()) return;
 		const user = this.queue().take();
 		if (!user) return;
 		const d = this.drag();
 		this.drag.set(null);
+		// A decision during the previous card's fly-out replaces that animation instead of being lost.
+		clearTimeout(this.flyTimer);
 		this.flying.set({ user, decision, dx: d?.dx ?? 0, dy: d?.dy ?? 0 });
-		setTimeout(() => this.flying.set(null), FLY_MS);
+		this.flyTimer = setTimeout(() => this.flying.set(null), FLY_MS);
 		this.actionError.set(null);
 		this.needsPhoto.set(false);
 
