@@ -4,13 +4,16 @@
  * - positions spread around the fallback city (FALLBACK_LOCATION_*, 42 Firenze by default), with
  *   a few in other Italian cities so distance sorting has something to sort;
  * - 3 to 7 tags each from a shared list;
- * - one generated PNG avatar per user, written under uploads/ so it really displays;
+ * - one portrait per user, written under uploads/ so it really displays: a generated face of
+ *   someone who does not exist (src/assets/seed-faces), matching the profile's gender and age,
+ *   or a generated PNG avatar when no face fits;
  * - likes, the matches and chat rooms that mutual likes imply, and profile views. Counters and
  *   fame ratings come from the database triggers, never from here.
  * Every seeded account uses the password `Password123!` (documented in the README).
  */
-import { promises as fs } from "node:fs";
+import { existsSync, promises as fs } from "node:fs";
 import path from "node:path";
+import process from "node:process";
 import zlib from "node:zlib";
 import { env } from "@config/env";
 import bcrypt from "bcrypt";
@@ -297,6 +300,72 @@ export function avatarPng(seed: number): Buffer {
 	]);
 }
 
+// --- portraits ------------------------------------------------------------------------------
+
+/**
+ * A bundled portrait. Files are named `<gender>-<band>-<n>.jpg`: gender `w`, `m`, or `x`
+ * (androgynous), and age band `y` (18-29), `m` (30-44) or `o` (45+). All are generated faces of
+ * people who do not exist, adults only.
+ */
+export interface SeedFace {
+	file: string;
+	gender: "w" | "m" | "x";
+	band: "y" | "m" | "o";
+}
+
+const FACES_DIR = "seed-faces";
+const FACE_NAME = /^([wmx])-([ymo])-\d+\.jpg$/;
+
+/** The bundled faces, from src/assets (dev, tests) or dist/assets (built image); none if absent. */
+async function loadFaces(): Promise<{ dir: string; faces: SeedFace[] }> {
+	const dir = [
+		path.join(process.cwd(), "src", "assets", FACES_DIR),
+		path.join(process.cwd(), "dist", "assets", FACES_DIR),
+	].find((candidate) => existsSync(candidate));
+	if (!dir) return { dir: "", faces: [] };
+	const faces: SeedFace[] = [];
+	for (const file of (await fs.readdir(dir)).sort()) {
+		const match = FACE_NAME.exec(file);
+		if (match)
+			faces.push({
+				file,
+				gender: match[1] as SeedFace["gender"],
+				band: match[2] as SeedFace["band"],
+			});
+	}
+	return { dir, faces };
+}
+
+/**
+ * The face for the `index`-th user: same gender (any face for "other", androgynous ones first)
+ * and age band when there is one, else the same gender in any band. Consecutive users of one
+ * kind take consecutive faces, so neighbours in a list rarely share a face.
+ */
+export function pickFace(
+	faces: readonly SeedFace[],
+	gender: Gender,
+	age: number,
+	index: number,
+): SeedFace | null {
+	const band: SeedFace["band"] = age < 30 ? "y" : age < 45 ? "m" : "o";
+	const kinds: SeedFace["gender"][] =
+		gender === "male" ? ["m"] : gender === "female" ? ["w"] : ["x", "w", "m"];
+	const ofGender = faces.filter((f) => kinds.includes(f.gender));
+	const ofBand = ofGender.filter((f) => f.band === band);
+	const pool = ofBand.length ? ofBand : ofGender;
+	return pool.length ? pool[index % pool.length] : null;
+}
+
+function ageOn(birthDate: string, today: Date): number {
+	const birth = new Date(`${birthDate}T00:00:00Z`);
+	let age = today.getUTCFullYear() - birth.getUTCFullYear();
+	const beforeBirthday =
+		today.getUTCMonth() < birth.getUTCMonth() ||
+		(today.getUTCMonth() === birth.getUTCMonth() && today.getUTCDate() < birth.getUTCDate());
+	if (beforeBirthday) age--;
+	return age;
+}
+
 // --- data generation -----------------------------------------------------------------------
 
 /** A point about `maxKm` around (lat, lng). */
@@ -442,19 +511,42 @@ export async function seedUsers(
 			userTags,
 		);
 
-		// One real avatar file per user, registered as the profile picture.
+		// One real picture per user, registered as the profile picture: a portrait that fits the
+		// profile when one is bundled, else a generated avatar.
+		const { dir: facesDir, faces } = await loadFaces();
+		const faceBytes = new Map<string, Buffer>();
+		const today = new Date();
+		const seen = new Map<string, number>();
 		const photos: unknown[][] = [];
 		for (const [index, u] of users.entries()) {
-			const png = avatarPng(index * 37 + 11);
-			const filename = `${rng.hex(32)}.png`;
+			const age = ageOn(u.birthDate, today);
+			// Count profiles per gender and band, so each kind walks through its own faces.
+			const kind = `${u.gender}-${age < 30 ? "y" : age < 45 ? "m" : "o"}`;
+			const nth = seen.get(kind) ?? 0;
+			seen.set(kind, nth + 1);
+			const face = pickFace(faces, u.gender, age, nth);
+			let bytes: Buffer;
+			let extension: string;
+			let mime: string;
+			if (face) {
+				bytes = faceBytes.get(face.file) ?? (await fs.readFile(path.join(facesDir, face.file)));
+				faceBytes.set(face.file, bytes);
+				[extension, mime] = ["jpg", "image/jpeg"];
+			} else {
+				bytes = avatarPng(index * 37 + 11);
+				[extension, mime] = ["png", "image/png"];
+			}
+			const filename = `${rng.hex(32)}.${extension}`;
 			const directory = path.join(UPLOAD_ROOT, "users", u.id);
 			await fs.mkdir(directory, { recursive: true });
-			await fs.writeFile(path.join(directory, filename), png);
+			await fs.writeFile(path.join(directory, filename), bytes);
 			photos.push([
 				u.id,
 				filename,
+				`portrait.${extension}`,
 				path.posix.join("uploads", "users", u.id, filename),
-				png.length,
+				bytes.length,
+				mime,
 			]);
 		}
 		await insertRows(
@@ -462,8 +554,8 @@ export async function seedUsers(
 			(values) =>
 				`INSERT INTO user_photos (user_id, filename, original_filename, file_path, file_size,
 					mime_type, is_primary, display_order)
-				 SELECT v.u::uuid, v.f, 'avatar.png', v.p, v.s::int, 'image/png', true, 0
-				 FROM (VALUES ${values}) AS v(u, f, p, s)`,
+				 SELECT v.u::uuid, v.f, v.o, v.p, v.s::int, v.m, true, 0
+				 FROM (VALUES ${values}) AS v(u, f, o, p, s, m)`,
 			photos,
 		);
 
