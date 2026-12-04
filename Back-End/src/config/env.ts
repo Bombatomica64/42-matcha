@@ -48,6 +48,14 @@ export const env = {
 	FALLBACK_LOCATION_LAT: Number(process.env.FALLBACK_LOCATION_LAT) || 43.7696,
 	FALLBACK_LOCATION_LNG: Number(process.env.FALLBACK_LOCATION_LNG) || 11.2558,
 
+	// Portraits for the 500 seeded profiles (generated faces, see utils/seed-faces.ts), fetched
+	// once when an empty database is seeded. Empty: drawn avatars only. Tests never download.
+	SEED_FACES_URL:
+		process.env.SEED_FACES_URL ??
+		(isTest
+			? ""
+			: "https://github.com/Bombatomica64/42-matcha/releases/download/seed-faces-v1/seed-faces.tar.gz"),
+
 	GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID || "",
 	GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET || "",
 	GOOGLE_CALLBACK_URL: process.env.GOOGLE_CALLBACK_URL || "/auth/google/callback",

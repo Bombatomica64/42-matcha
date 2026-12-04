@@ -5,17 +5,17 @@
  *   a few in other Italian cities so distance sorting has something to sort;
  * - 3 to 7 tags each from a shared list;
  * - one portrait per user, written under uploads/ so it really displays: a generated face of
- *   someone who does not exist (src/assets/seed-faces), matching the profile's gender and age,
- *   or a generated PNG avatar when no face fits;
+ *   someone who does not exist (see seed-faces.ts), matching the profile's gender and age, or a
+ *   generated PNG avatar when no face fits or none could be fetched;
  * - likes, the matches and chat rooms that mutual likes imply, and profile views. Counters and
  *   fame ratings come from the database triggers, never from here.
  * Every seeded account uses the password `Password123!` (documented in the README).
  */
-import { existsSync, promises as fs } from "node:fs";
+import { promises as fs } from "node:fs";
 import path from "node:path";
-import process from "node:process";
 import zlib from "node:zlib";
 import { env } from "@config/env";
+import { loadFaces, type SeedFace } from "@utils/seed-faces";
 import bcrypt from "bcrypt";
 import type { PoolClient } from "pg";
 import { pool } from "../database";
@@ -303,40 +303,6 @@ export function avatarPng(seed: number): Buffer {
 // --- portraits ------------------------------------------------------------------------------
 
 /**
- * A bundled portrait. Files are named `<gender>-<band>-<n>.jpg`: gender `w`, `m`, or `x`
- * (androgynous), and age band `y` (18-29), `m` (30-44) or `o` (45+). All are generated faces of
- * people who do not exist, adults only.
- */
-export interface SeedFace {
-	file: string;
-	gender: "w" | "m" | "x";
-	band: "y" | "m" | "o";
-}
-
-const FACES_DIR = "seed-faces";
-const FACE_NAME = /^([wmx])-([ymo])-\d+\.jpg$/;
-
-/** The bundled faces, from src/assets (dev, tests) or dist/assets (built image); none if absent. */
-async function loadFaces(): Promise<{ dir: string; faces: SeedFace[] }> {
-	const dir = [
-		path.join(process.cwd(), "src", "assets", FACES_DIR),
-		path.join(process.cwd(), "dist", "assets", FACES_DIR),
-	].find((candidate) => existsSync(candidate));
-	if (!dir) return { dir: "", faces: [] };
-	const faces: SeedFace[] = [];
-	for (const file of (await fs.readdir(dir)).sort()) {
-		const match = FACE_NAME.exec(file);
-		if (match)
-			faces.push({
-				file,
-				gender: match[1] as SeedFace["gender"],
-				band: match[2] as SeedFace["band"],
-			});
-	}
-	return { dir, faces };
-}
-
-/**
  * The face for the `index`-th user: same gender (any face for "other", androgynous ones first)
  * and age band when there is one, else the same gender in any band. Consecutive users of one
  * kind take consecutive faces, so neighbours in a list rarely share a face.
@@ -451,7 +417,14 @@ async function insertRows(
 
 export async function seedUsers(
 	count = 500,
+	portraits?: readonly SeedFace[],
 ): Promise<{ usersCreated: number; hashtagsCreated: number }> {
+	const faces =
+		portraits ??
+		(await loadFaces().catch((err: unknown) => {
+			logger.warn(`No seed portraits (${err}); the profiles get drawn avatars instead.`);
+			return [];
+		}));
 	const rng = new Random(42);
 	const passwordHash = await bcrypt.hash(SEED_PASSWORD, 10);
 	const users = Array.from({ length: count }, (_, i) => makeUser(rng, i + 1));
@@ -512,9 +485,7 @@ export async function seedUsers(
 		);
 
 		// One real picture per user, registered as the profile picture: a portrait that fits the
-		// profile when one is bundled, else a generated avatar.
-		const { dir: facesDir, faces } = await loadFaces();
-		const faceBytes = new Map<string, Buffer>();
+		// profile when there is one, else a generated avatar.
 		const today = new Date();
 		const seen = new Map<string, number>();
 		const photos: unknown[][] = [];
@@ -529,8 +500,7 @@ export async function seedUsers(
 			let extension: string;
 			let mime: string;
 			if (face) {
-				bytes = faceBytes.get(face.file) ?? (await fs.readFile(path.join(facesDir, face.file)));
-				faceBytes.set(face.file, bytes);
+				bytes = face.bytes;
 				[extension, mime] = ["jpg", "image/jpeg"];
 			} else {
 				bytes = avatarPng(index * 37 + 11);

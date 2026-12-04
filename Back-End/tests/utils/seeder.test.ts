@@ -1,5 +1,7 @@
 /** The seeder fills an empty database with 500 consistent profiles whose photos really exist. */
 import { promises as fs } from "node:fs";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import path from "node:path";
 import zlib from "node:zlib";
 import type { Express } from "express";
@@ -7,17 +9,96 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { server } from "../../src/server";
 import { detectImageType } from "../../src/utils/image-type";
-import { avatarPng, pickFace, type SeedFace, seedUsers } from "../../src/utils/seeder";
+import { downloadFaces, type SeedFace, untar } from "../../src/utils/seed-faces";
+import { avatarPng, pickFace, seedUsers } from "../../src/utils/seeder";
 import { createTestApp } from "../helpers/app.helper";
 import { clearDatabase, closeTestPool, testQuery } from "../helpers/database.helper";
+
+/** A minimal JPEG: the magic bytes the upload check reads, some filler, the end marker. */
+const fakeJpeg = (n: number) =>
+	Buffer.concat([
+		Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+		Buffer.alloc(64, n),
+		Buffer.from([0xff, 0xd9]),
+	]);
+
+/** A ustar archive of the given files, as `tar --format=ustar` writes it. */
+function tar(files: [string, Buffer][]): Buffer {
+	const blocks: Buffer[] = [];
+	for (const [name, body] of files) {
+		const header = Buffer.alloc(512);
+		header.write(name, 0, "utf8");
+		header.write("0000644\0", 100);
+		header.write("0000000\0", 108);
+		header.write("0000000\0", 116);
+		header.write(`${body.length.toString(8).padStart(11, "0")}\0`, 124);
+		header.write("00000000000\0", 136);
+		header.write("        ", 148);
+		header.write("0", 156);
+		header.write("ustar\0" + "00", 257);
+		let sum = 0;
+		for (const byte of header) sum += byte;
+		header.write(`${sum.toString(8).padStart(6, "0")}\0 `, 148);
+		blocks.push(header, body, Buffer.alloc((512 - (body.length % 512)) % 512));
+	}
+	blocks.push(Buffer.alloc(1024));
+	return Buffer.concat(blocks);
+}
+
+describe("seed faces archive", () => {
+	it("reads the regular files of a ustar archive", () => {
+		const archive = tar([
+			["w-y-01.jpg", fakeJpeg(1)],
+			["notes/README.md", Buffer.from("# faces")],
+		]);
+		expect(untar(archive).map(([name, body]) => [name, body.length])).toEqual([
+			["w-y-01.jpg", 70],
+			["notes/README.md", 7],
+		]);
+	});
+
+	it("keeps only well-named JPEGs from a download", async () => {
+		const archive = zlib.gzipSync(
+			tar([
+				["m-o-02.jpg", fakeJpeg(2)],
+				["m-o-01.jpg", fakeJpeg(1)],
+				["w-y-01.jpg", Buffer.from("not a jpeg")],
+				["holiday.jpg", fakeJpeg(3)],
+			]),
+		);
+		const http = createServer((_req, res) => res.end(archive));
+		await new Promise<void>((resolve) => http.listen(0, "127.0.0.1", resolve));
+		try {
+			const { port } = http.address() as AddressInfo;
+			const faces = await downloadFaces(`http://127.0.0.1:${port}/faces.tar.gz`);
+			expect(faces.map((f) => [f.file, f.gender, f.band])).toEqual([
+				["m-o-01.jpg", "m", "o"],
+				["m-o-02.jpg", "m", "o"],
+			]);
+		} finally {
+			http.close();
+		}
+	});
+});
 
 describe("seeder", () => {
 	let app: Express;
 	let seededIds: string[] = [];
+	let faceServer: Server;
+	let faces: SeedFace[];
 
 	beforeAll(async () => {
 		app = await createTestApp();
 		await clearDatabase();
+		// One face for every gender and age band, served the way the release serves its archive.
+		const kinds = ["w", "m", "x"].flatMap((g) => ["y", "m", "o"].map((b) => `${g}-${b}-01.jpg`));
+		const archive = zlib.gzipSync(
+			tar(kinds.map((file, i): [string, Buffer] => [file, fakeJpeg(i)])),
+		);
+		faceServer = createServer((_req, res) => res.end(archive));
+		await new Promise<void>((resolve) => faceServer.listen(0, "127.0.0.1", resolve));
+		const { port } = faceServer.address() as AddressInfo;
+		faces = await downloadFaces(`http://127.0.0.1:${port}/seed-faces.tar.gz`);
 	});
 
 	afterAll(async () => {
@@ -30,6 +111,7 @@ describe("seeder", () => {
 		await clearDatabase();
 		await closeTestPool();
 		server.close();
+		faceServer.close();
 	});
 
 	it("generates valid PNG bytes", () => {
@@ -51,7 +133,7 @@ describe("seeder", () => {
 	});
 
 	it("seeds 500 users with tags, photos, likes, matches and chat rooms", async () => {
-		const result = await seedUsers(500);
+		const result = await seedUsers(500, faces);
 		expect(result.usersCreated).toBe(500);
 
 		const users = await testQuery("SELECT id FROM users");
@@ -81,7 +163,7 @@ describe("seeder", () => {
 		expect(s.matches_without_mutual_like).toBe(0);
 		expect(s.with_fame).toBeGreaterThan(0);
 
-		// Every profile gets a bundled portrait (src/assets/seed-faces), served as a real JPEG.
+		// Every profile gets a downloaded portrait, served as a real JPEG.
 		const mimes = await testQuery(
 			"SELECT mime_type, COUNT(*)::int AS n FROM user_photos GROUP BY mime_type",
 		);
@@ -96,7 +178,7 @@ describe("seeder", () => {
 describe("pickFace", () => {
 	const face = (file: string): SeedFace => {
 		const [gender, band] = file.split("-") as [SeedFace["gender"], SeedFace["band"]];
-		return { file, gender, band };
+		return { file, gender, band, bytes: Buffer.alloc(0) };
 	};
 	const faces = ["m-y-01.jpg", "m-y-02.jpg", "m-o-01.jpg", "w-m-01.jpg", "x-y-01.jpg"].map(face);
 
