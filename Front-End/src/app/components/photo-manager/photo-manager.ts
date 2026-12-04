@@ -1,18 +1,17 @@
 import { CdkDrag, type CdkDragDrop, CdkDropList, moveItemInArray } from "@angular/cdk/drag-drop";
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from "@angular/core";
+import { ChangeDetectionStrategy, Component, inject, signal } from "@angular/core";
 import type { Photo } from "../../../types/matcha";
 import { Api, apiErrorMessage } from "../../services/api";
 import { MAX_PHOTOS, ProfileService } from "../../services/profile";
 import { ToastService } from "../../services/toast";
+import { PhotoEditor } from "../photo-editor/photo-editor";
 import { Icon } from "../ui/icon";
 
-const ACCEPTED = ["image/jpeg", "image/png", "image/gif", "image/webp"];
-const MAX_BYTES = 5 * 1024 * 1024;
 
 /** The user's up to five photos: upload, delete, choose the profile picture, drag to reorder. */
 @Component({
 	selector: "app-photo-manager",
-	imports: [CdkDropList, CdkDrag, Icon],
+	imports: [CdkDropList, CdkDrag, Icon, PhotoEditor],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	template: `
 		<ul
@@ -55,23 +54,8 @@ const MAX_BYTES = 5 * 1024 * 1024;
 					</div>
 				</li>
 			}
-			@if (canAdd()) {
-				<li class="add">
-					<label [class.disabled]="busy()">
-						<app-icon name="camera" [size]="28" />
-						<span>{{ busy() ? "Uploading…" : "Add a photo" }}</span>
-						<input
-							#fileInput
-							class="visually-hidden"
-							type="file"
-							[accept]="accepted"
-							[disabled]="busy()"
-							(change)="upload(fileInput)"
-						/>
-					</label>
-				</li>
-			}
 		</ul>
+		<app-photo-editor [photoCount]="photos().length" [busy]="busy()" (edited)="uploadEdited($event)" />
 		<p class="hint muted">
 			{{ photos().length }} / {{ max }} photos. JPEG, PNG, GIF or WebP up to 5 MB. Drag photos to reorder them.
 		</p>
@@ -115,29 +99,9 @@ const MAX_BYTES = 5 * 1024 * 1024;
 			display: flex;
 			gap: var(--space-1);
 		}
-		.add {
-			cursor: default;
-			border: 2px dashed var(--color-border);
-
-			label {
-				display: grid;
-				place-content: center;
-				justify-items: center;
-				gap: var(--space-2);
-				block-size: 100%;
-				color: var(--color-text-muted);
-				cursor: pointer;
-
-				&:hover {
-					color: var(--color-accent);
-				}
-				&.disabled {
-					cursor: progress;
-				}
-			}
-			&:has(input:focus-visible) {
-				outline: 2px solid var(--color-focus);
-			}
+		app-photo-editor {
+			display: block;
+			margin-block-start: var(--space-3);
 		}
 		.cdk-drag-preview {
 			border-radius: var(--radius-md);
@@ -160,8 +124,6 @@ export class PhotoManager {
 	protected readonly photos = this.profile.photos;
 	protected readonly busy = signal(false);
 	protected readonly max = MAX_PHOTOS;
-	protected readonly accepted = ACCEPTED.join(",");
-	protected readonly canAdd = computed(() => this.photos().length < MAX_PHOTOS);
 
 	constructor() {
 		this.profile.loadPhotos().catch((err: unknown) => this.toasts.error(apiErrorMessage(err)));
@@ -171,19 +133,9 @@ export class PhotoManager {
 		return this.api.mediaUrl(photo.image_url) ?? "";
 	}
 
-	protected async upload(input: HTMLInputElement): Promise<void> {
-		const file = input.files?.[0];
-		input.value = "";
-		if (!file) return;
-		if (!ACCEPTED.includes(file.type)) {
-			this.toasts.error("Choose a JPEG, PNG, GIF or WebP image.");
-			return;
-		}
-		if (file.size > MAX_BYTES) {
-			this.toasts.error("The image is larger than 5 MB.");
-			return;
-		}
-		await this.run(() => this.profile.uploadPhoto(file), "Photo added.");
+	/** The editor already checked type and size; the server checks them again. */
+	protected uploadEdited(file: File): Promise<void> {
+		return this.run(() => this.profile.uploadPhoto(file), "Photo added.");
 	}
 
 	protected setMain(photo: Photo): Promise<void> {

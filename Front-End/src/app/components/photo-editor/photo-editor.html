@@ -1,0 +1,160 @@
+<section class="pe" aria-label="Add a photo">
+	@if (!editing()) {
+		<label
+			class="pe__drop"
+			[class.pe__drop--over]="dragOver()"
+			[class.pe__drop--disabled]="!canAdd()"
+			(dragenter)="onDragOver($event)"
+			(dragover)="onDragOver($event)"
+			(dragleave)="onDragLeave($event)"
+			(drop)="onDrop($event)"
+		>
+			<input
+				type="file"
+				class="pe__file"
+				[accept]="acceptAttr"
+				[disabled]="!canAdd()"
+				(change)="onPick($event)"
+			/>
+			<svg viewBox="0 0 24 24" aria-hidden="true">
+				<path d="M19 13v6H5v-6H3v6a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-6zM11 5.8V16h2V5.8l3.6 3.6L18 8l-6-6-6 6 1.4 1.4z" />
+			</svg>
+			@if (canAdd()) {
+				<strong>Drop a photo here or click to choose one</strong>
+				<span>JPEG, PNG, WebP or GIF, up to 5 MB</span>
+			} @else {
+				<strong>You have {{ maxPhotos }} photos, the maximum</strong>
+			}
+		</label>
+		@if (fileError(); as err) {
+			<p class="pe__error" role="alert">{{ err }}</p>
+		}
+	} @else {
+		<div class="pe__editor">
+			<div
+				class="pe__stage"
+				[style.width.px]="stageSize().width"
+				[style.height.px]="stageSize().height"
+			>
+				<canvas
+					#preview
+					class="pe__canvas"
+					[style.width.px]="stageSize().width"
+					[style.height.px]="stageSize().height"
+					[style.filter]="cssFilter()"
+				></canvas>
+				<div
+					class="pe__crop"
+					tabindex="0"
+					role="slider"
+					aria-label="Crop area. Arrow keys move it, Shift and arrow keys resize it."
+					[attr.aria-valuetext]="cropLabel()"
+					[style.left.px]="cropBox().left"
+					[style.top.px]="cropBox().top"
+					[style.width.px]="cropBox().width"
+					[style.height.px]="cropBox().height"
+					(pointerdown)="onCropPointerDown($event, 'move')"
+					(pointermove)="onCropPointerMove($event)"
+					(pointerup)="onCropPointerUp()"
+					(pointercancel)="onCropPointerUp()"
+					(keydown)="onCropKey($event)"
+				>
+					<span
+						class="pe__handle"
+						aria-hidden="true"
+						(pointerdown)="onCropPointerDown($event, 'resize')"
+						(pointermove)="onCropPointerMove($event)"
+						(pointerup)="onCropPointerUp()"
+						(pointercancel)="onCropPointerUp()"
+					></span>
+				</div>
+			</div>
+
+			<div class="pe__tools">
+				<fieldset class="pe__group">
+					<legend>Crop</legend>
+					<div class="pe__chips">
+						@for (preset of aspectPresets; track preset.label) {
+							<button
+								type="button"
+								class="pe__chip"
+								[attr.aria-pressed]="aspect() === preset.value"
+								(click)="setAspect(preset.value)"
+							>
+								{{ preset.label }}
+							</button>
+						}
+					</div>
+					<small class="pe__muted">{{ cropLabel() }} px</small>
+				</fieldset>
+
+				<fieldset class="pe__group">
+					<legend>Orientation</legend>
+					<div class="pe__chips">
+						<button type="button" class="pe__chip" (click)="rotate(-90)">Rotate left</button>
+						<button type="button" class="pe__chip" (click)="rotate(90)">Rotate right</button>
+						<button
+							type="button"
+							class="pe__chip"
+							[attr.aria-pressed]="orientation().flipH"
+							(click)="flip('h')"
+						>
+							Flip horizontal
+						</button>
+						<button
+							type="button"
+							class="pe__chip"
+							[attr.aria-pressed]="orientation().flipV"
+							(click)="flip('v')"
+						>
+							Flip vertical
+						</button>
+					</div>
+				</fieldset>
+
+				<fieldset class="pe__group">
+					<legend>Filters</legend>
+					@for (ctl of filterControls; track ctl.key) {
+						<label class="pe__range">
+							<span>{{ ctl.label }}</span>
+							<input
+								type="range"
+								min="0"
+								[max]="ctl.max"
+								step="1"
+								[value]="filters()[ctl.key]"
+								(input)="setFilter(ctl.key, $event)"
+							/>
+							<output>{{ filters()[ctl.key] }}%</output>
+						</label>
+					}
+				</fieldset>
+
+				<fieldset class="pe__group pe__group--row">
+					<legend>Save as</legend>
+					<select [value]="format()" (change)="setFormat($event)" aria-label="Output format">
+						<option value="image/jpeg">JPEG</option>
+						<option value="image/webp">WebP</option>
+					</select>
+				</fieldset>
+
+				@if (exportError(); as err) {
+					<p class="pe__error" role="alert">{{ err }}</p>
+				}
+
+				<div class="pe__actions">
+					<button type="button" class="pe__btn pe__btn--ghost" (click)="resetEdits()">Reset</button>
+					<button type="button" class="pe__btn pe__btn--ghost" (click)="cancel()">Cancel</button>
+					<button
+						type="button"
+						class="pe__btn pe__btn--primary"
+						[disabled]="busy()"
+						(click)="save()"
+					>
+						{{ busy() ? "Uploading…" : "Upload photo" }}
+					</button>
+				</div>
+			</div>
+		</div>
+	}
+</section>

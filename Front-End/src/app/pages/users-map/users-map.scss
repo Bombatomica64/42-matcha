@@ -1,7 +1,7 @@
 // Unencapsulated on purpose: markers and popups are DOM that Leaflet creates, which Angular's
 // emulated encapsulation cannot reach. Every rule is scoped under the host element instead.
 app-users-map {
-  --map-accent: var(--color-primary, #e0457b);
+  --map-accent: var(--color-accent, #e0457b);
   --map-surface: var(--color-surface, #ffffff);
   --map-text: var(--color-text, #1f1f24);
   --map-muted: var(--color-text-muted, #6b6b76);

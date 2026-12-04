@@ -1,0 +1,300 @@
+:host {
+	--pe-primary: var(--color-accent, #e0457b);
+	--pe-fg: var(--color-text, currentColor);
+	--pe-muted: var(--color-text-muted, color-mix(in srgb, currentColor 60%, transparent));
+	--pe-surface: var(--color-surface, color-mix(in srgb, currentColor 5%, transparent));
+	--pe-border: var(--color-border, color-mix(in srgb, currentColor 20%, transparent));
+	--pe-danger: var(--color-danger, #d93848);
+	--pe-radius: var(--radius-md, 0.75rem);
+	display: block;
+	color: var(--pe-fg);
+}
+
+.pe {
+	display: grid;
+	gap: 0.75rem;
+}
+
+.pe__head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+}
+.pe__head h2 {
+	margin: 0;
+	font-size: 1.15rem;
+}
+.pe__count,
+.pe__hint,
+.pe__muted {
+	color: var(--pe-muted);
+	font-size: 0.85rem;
+	margin: 0;
+}
+
+/* Gallery */
+.pe__grid {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.6rem;
+}
+.pe__tile {
+	position: relative;
+	width: 7.5rem;
+	aspect-ratio: 4 / 5;
+	border-radius: var(--pe-radius);
+	overflow: hidden;
+	background: var(--pe-surface);
+	cursor: grab;
+	touch-action: none;
+}
+.pe__tile img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	display: block;
+	pointer-events: none;
+}
+.pe__badge,
+.pe__tile-action {
+	position: absolute;
+	inset: auto 0.35rem 0.35rem 0.35rem;
+	padding: 0.2rem 0.4rem;
+	border-radius: 999px;
+	font-size: 0.7rem;
+	text-align: center;
+	color: #fff;
+}
+.pe__badge {
+	background: var(--pe-primary);
+}
+.pe__tile-action {
+	border: 0;
+	font: inherit;
+	font-size: 0.7rem;
+	background: rgb(0 0 0 / 0.55);
+	cursor: pointer;
+	opacity: 0;
+	transition: opacity 0.15s ease;
+}
+.pe__tile:hover .pe__tile-action,
+.pe__tile-action:focus-visible {
+	opacity: 1;
+}
+.cdk-drag-preview {
+	box-shadow: 0 0.75rem 1.5rem rgb(0 0 0 / 0.35);
+	border-radius: var(--pe-radius);
+}
+.cdk-drag-placeholder {
+	opacity: 0.3;
+}
+.cdk-drag-animating,
+.pe__grid.cdk-drop-list-dragging .pe__tile:not(.cdk-drag-placeholder) {
+	transition: transform 0.2s cubic-bezier(0, 0, 0.2, 1);
+}
+
+/* Drop zone */
+.pe__drop {
+	position: relative;
+	display: grid;
+	justify-items: center;
+	gap: 0.35rem;
+	padding: 1.75rem 1rem;
+	border: 2px dashed var(--pe-border);
+	border-radius: var(--pe-radius);
+	text-align: center;
+	cursor: pointer;
+	transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.pe__drop svg {
+	width: 2rem;
+	height: 2rem;
+	fill: var(--pe-primary);
+}
+.pe__drop span {
+	color: var(--pe-muted);
+	font-size: 0.85rem;
+}
+.pe__drop:hover,
+.pe__drop--over,
+.pe__drop:focus-within {
+	border-color: var(--pe-primary);
+	background: color-mix(in srgb, var(--pe-primary) 8%, transparent);
+}
+.pe__drop--disabled {
+	cursor: not-allowed;
+	opacity: 0.6;
+}
+.pe__file {
+	position: absolute;
+	inset: 0;
+	opacity: 0;
+	cursor: inherit;
+}
+
+/* Editor */
+.pe__editor {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 1rem;
+	align-items: flex-start;
+}
+.pe__stage {
+	position: relative;
+	max-width: 100%;
+	overflow: hidden;
+	border-radius: calc(var(--pe-radius) / 2);
+	background: repeating-conic-gradient(#8883 0 25%, transparent 0 50%) 0 0 / 16px 16px;
+	user-select: none;
+}
+.pe__canvas {
+	display: block;
+}
+.pe__crop {
+	position: absolute;
+	box-sizing: border-box;
+	border: 2px solid #fff;
+	box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.5);
+	cursor: move;
+	touch-action: none;
+	background-image: linear-gradient(to right, rgb(255 255 255 / 0.35) 1px, transparent 1px),
+		linear-gradient(to bottom, rgb(255 255 255 / 0.35) 1px, transparent 1px);
+	background-size: calc(100% / 3) calc(100% / 3);
+	background-position: -1px -1px;
+}
+.pe__crop:focus-visible {
+	outline: 3px solid var(--pe-primary);
+	outline-offset: 2px;
+}
+.pe__handle {
+	position: absolute;
+	right: -0.5rem;
+	bottom: -0.5rem;
+	width: 1.1rem;
+	height: 1.1rem;
+	border-radius: 50%;
+	background: #fff;
+	border: 2px solid var(--pe-primary);
+	cursor: nwse-resize;
+	touch-action: none;
+}
+
+.pe__tools {
+	flex: 1 1 16rem;
+	display: grid;
+	gap: 0.75rem;
+	min-width: 0;
+}
+.pe__group {
+	margin: 0;
+	padding: 0.6rem 0.75rem 0.75rem;
+	border: 1px solid var(--pe-border);
+	border-radius: var(--pe-radius);
+	display: grid;
+	gap: 0.45rem;
+}
+.pe__group legend {
+	padding: 0 0.3rem;
+	font-weight: 600;
+	font-size: 0.9rem;
+}
+.pe__group--row {
+	grid-auto-flow: column;
+	justify-content: start;
+}
+.pe__group select {
+	font: inherit;
+	padding: 0.3rem 0.5rem;
+	border-radius: 0.4rem;
+	border: 1px solid var(--pe-border);
+	background: transparent;
+	color: inherit;
+}
+.pe__chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.35rem;
+}
+.pe__chip {
+	padding: 0.3rem 0.7rem;
+	border: 1px solid var(--pe-border);
+	border-radius: 999px;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	font-size: 0.85rem;
+	cursor: pointer;
+}
+.pe__chip:hover {
+	border-color: var(--pe-primary);
+}
+.pe__chip[aria-pressed="true"] {
+	background: var(--pe-primary);
+	border-color: var(--pe-primary);
+	color: #fff;
+}
+.pe__range {
+	display: grid;
+	grid-template-columns: 6.5rem 1fr 3rem;
+	align-items: center;
+	gap: 0.5rem;
+	font-size: 0.85rem;
+}
+.pe__range input {
+	accent-color: var(--pe-primary);
+	width: 100%;
+}
+.pe__range output {
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+	color: var(--pe-muted);
+}
+
+.pe__actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 0.5rem;
+	flex-wrap: wrap;
+}
+.pe__btn {
+	padding: 0.5rem 1.1rem;
+	border-radius: 999px;
+	font: inherit;
+	font-weight: 600;
+	cursor: pointer;
+	border: 1px solid transparent;
+}
+.pe__btn--ghost {
+	background: transparent;
+	border-color: var(--pe-border);
+	color: inherit;
+}
+.pe__btn--primary {
+	background: var(--pe-primary);
+	color: #fff;
+}
+.pe__btn:disabled {
+	opacity: 0.6;
+	cursor: progress;
+}
+.pe__btn:focus-visible,
+.pe__chip:focus-visible {
+	outline: 3px solid var(--pe-primary);
+	outline-offset: 2px;
+}
+
+.pe__error {
+	margin: 0;
+	color: var(--pe-danger);
+	font-size: 0.875rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.cdk-drag-animating,
+	.pe__grid.cdk-drop-list-dragging .pe__tile:not(.cdk-drag-placeholder) {
+		transition: none;
+	}
+}

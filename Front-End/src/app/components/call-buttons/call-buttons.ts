@@ -69,20 +69,20 @@ interface PeerProfile {
 			align-items: center;
 			gap: 0.4rem;
 			padding: 0.45rem 0.9rem;
-			border: 1px solid color-mix(in srgb, var(--color-primary, #e0457b) 55%, transparent);
+			border: 1px solid color-mix(in srgb, var(--color-accent, #e0457b) 55%, transparent);
 			border-radius: 999px;
 			font: inherit;
 			font-size: 0.9rem;
-			color: var(--color-primary, #e0457b);
+			color: var(--color-accent, #e0457b);
 			background: transparent;
 			cursor: pointer;
 			transition: background-color 0.15s ease;
 		}
 		.call-btn:hover:not(:disabled) {
-			background: color-mix(in srgb, var(--color-primary, #e0457b) 12%, transparent);
+			background: color-mix(in srgb, var(--color-accent, #e0457b) 12%, transparent);
 		}
 		.call-btn:focus-visible {
-			outline: 3px solid var(--color-primary, #e0457b);
+			outline: 3px solid var(--color-accent, #e0457b);
 			outline-offset: 2px;
 		}
 		.call-btn:disabled { opacity: 0.45; cursor: not-allowed; }

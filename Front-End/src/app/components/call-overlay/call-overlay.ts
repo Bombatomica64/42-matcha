@@ -98,7 +98,7 @@ import { TokenStore } from "../../services/token-store";
 		:host {
 			--call-bg: var(--color-surface-inverse, #14161c);
 			--call-fg: var(--color-on-surface-inverse, #f5f6fa);
-			--call-accent: var(--color-primary, #e0457b);
+			--call-accent: var(--color-accent, #e0457b);
 			--call-danger: var(--color-danger, #d93848);
 			--call-accept: var(--color-success, #1f9d55);
 			--call-radius: var(--radius-lg, 1rem);
