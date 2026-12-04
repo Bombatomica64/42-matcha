@@ -11,7 +11,7 @@ import type { ReadonlyFieldState } from "@angular/forms/signals";
 	template: `
 		@if (messages().length) {
 			<ul class="field-errors" [id]="errorId()" role="alert">
-				@for (message of messages(); track message) {
+				@for (message of messages(); track $index) {
 					<li>{{ message }}</li>
 				}
 			</ul>
