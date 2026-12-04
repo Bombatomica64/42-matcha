@@ -13,6 +13,7 @@ import {
 } from "@angular/core";
 import type * as Leaflet from "leaflet";
 import type { GeoPoint } from "../../../types/matcha";
+import { loadLeaflet } from "../../utils/leaflet";
 
 const FALLBACK: GeoPoint = { latitude: 45.4642, longitude: 9.19 };
 
@@ -75,16 +76,9 @@ export class MapComponent implements OnDestroy {
 
 	private async init(start: GeoPoint): Promise<void> {
 		if (this.leaflet) return;
-		const L = await import("leaflet");
+		const L = await loadLeaflet();
 		if (this.destroyed || this.map) return;
 		this.leaflet = L;
-		L.Icon.Default.mergeOptions({
-			// Leaflet prefixes these with a path guessed from its stylesheet; pin it instead.
-			imagePath: "media/leaflet/",
-			iconRetinaUrl: "marker-icon-2x.png",
-			iconUrl: "marker-icon.png",
-			shadowUrl: "marker-shadow.png",
-		});
 		const map = L.map(this.container().nativeElement).setView([start.latitude, start.longitude], 12);
 		L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
 			attribution: "&copy; OpenStreetMap contributors",
