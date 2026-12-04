@@ -51,6 +51,7 @@ export class MapComponent implements OnDestroy {
 	private marker: Leaflet.Marker | null = null;
 	private circle: Leaflet.Circle | null = null;
 	private destroyed = false;
+	private resizeTimer: ReturnType<typeof setTimeout> | undefined;
 
 	constructor() {
 		effect(() => {
@@ -67,6 +68,7 @@ export class MapComponent implements OnDestroy {
 
 	ngOnDestroy(): void {
 		this.destroyed = true;
+		clearTimeout(this.resizeTimer);
 		this.map?.remove();
 		this.map = null;
 	}
@@ -77,9 +79,11 @@ export class MapComponent implements OnDestroy {
 		if (this.destroyed || this.map) return;
 		this.leaflet = L;
 		L.Icon.Default.mergeOptions({
-			iconRetinaUrl: "media/leaflet/marker-icon-2x.png",
-			iconUrl: "media/leaflet/marker-icon.png",
-			shadowUrl: "media/leaflet/marker-shadow.png",
+			// Leaflet prefixes these with a path guessed from its stylesheet; pin it instead.
+			imagePath: "media/leaflet/",
+			iconRetinaUrl: "marker-icon-2x.png",
+			iconUrl: "marker-icon.png",
+			shadowUrl: "marker-shadow.png",
 		});
 		const map = L.map(this.container().nativeElement).setView([start.latitude, start.longitude], 12);
 		L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -92,7 +96,7 @@ export class MapComponent implements OnDestroy {
 		this.map = map;
 		this.render(this.point(), this.radiusKm());
 		// The container may have been laid out after creation (dialogs, tabs).
-		setTimeout(() => map.invalidateSize(), 150);
+		this.resizeTimer = setTimeout(() => map.invalidateSize(), 150);
 	}
 
 	private render(point: GeoPoint | null, radiusKm: number | null): void {

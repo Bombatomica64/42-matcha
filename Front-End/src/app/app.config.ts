@@ -20,7 +20,7 @@ export const appConfig: ApplicationConfig = {
 		provideRouter(
 			routes,
 			withComponentInputBinding(),
-			withInMemoryScrolling({ scrollPositionRestoration: "enabled" }),
+			withInMemoryScrolling({ scrollPositionRestoration: "enabled", anchorScrolling: "enabled" }),
 		),
 		provideClientHydration(withEventReplay(), withNoIncrementalHydration()),
 		provideHttpClient(withFetch(), withInterceptors([authInterceptor])),

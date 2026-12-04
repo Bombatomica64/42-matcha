@@ -1,6 +1,7 @@
 import { DecimalPipe } from "@angular/common";
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from "@angular/core";
 import { type FieldTree, form, FormField, FormRoot, maxLength, pattern, required, validate } from "@angular/forms/signals";
+import { RouterLink } from "@angular/router";
 import { GENDERS, type Gender, type GeoPoint, ORIENTATIONS, type SelfUser, type SexualOrientation } from "../../../types/matcha";
 import { FieldErrors } from "../../components/forms/field-errors";
 import { BIO_MAX, birthDateProblem, EMAIL_PATTERN, MIN_AGE, NAME_MAX, yearsAgo } from "../../components/forms/rules";
@@ -47,7 +48,7 @@ function serverField(f: FieldTree<ProfileModel>, message: string): FieldTree<str
 
 @Component({
 	selector: "app-profile",
-	imports: [FormField, FormRoot, FieldErrors, MapComponent, PhotoManager, TagEditor, Icon, DecimalPipe],
+	imports: [FormField, FormRoot, FieldErrors, MapComponent, PhotoManager, TagEditor, Icon, DecimalPipe, RouterLink],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	template: `
 		<div class="page">
@@ -66,8 +67,24 @@ function serverField(f: FieldTree<ProfileModel>, message: string): FieldTree<str
 							<span class="chip"><app-icon name="eye" [size]="14" /> {{ me.views }} views</span>
 							<span class="chip"><app-icon name="heart" [size]="14" /> {{ me.likes_received }} likes</span>
 						</p>
+						<p class="stats">
+							<a class="btn small" routerLink="/me/visitors"><app-icon name="eye" [size]="16" /> Who viewed me</a>
+							<a class="btn small" routerLink="/me/likers"><app-icon name="heart" [size]="16" /> Who likes me</a>
+						</p>
 					</div>
 				</header>
+			}
+
+			@if (missing().length) {
+				<section class="alert info hints" aria-labelledby="hints-title">
+					<h2 id="hints-title">Complete your profile</h2>
+					<p>A complete profile gets better suggestions and more attention. Still missing:</p>
+					<ul>
+						@for (item of missing(); track item) {
+							<li>{{ item }}</li>
+						}
+					</ul>
+				</section>
 			}
 
 			<section class="card" aria-labelledby="photos-title">
@@ -183,6 +200,16 @@ function serverField(f: FieldTree<ProfileModel>, message: string): FieldTree<str
 			gap: var(--space-2);
 			margin-block-start: var(--space-2);
 		}
+		.hints {
+			h2 {
+				font-size: var(--font-size-md);
+				margin-block-end: var(--space-2);
+			}
+			ul {
+				margin: var(--space-2) 0 0;
+				padding-inline-start: var(--space-5);
+			}
+		}
 		section.card {
 			display: grid;
 			gap: var(--space-4);
@@ -206,6 +233,7 @@ export class Profile {
 	protected readonly maxBirthDate = yearsAgo(MIN_AGE);
 
 	protected readonly me = this.profile.profile;
+	protected readonly missing = this.profile.missing;
 	protected readonly mainPhoto = computed(() => this.api.mediaUrl(this.me()?.main_photo_url));
 	protected readonly error = signal<string | null>(null);
 

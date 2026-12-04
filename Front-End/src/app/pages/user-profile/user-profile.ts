@@ -1,0 +1,442 @@
+import { DatePipe, DecimalPipe } from "@angular/common";
+import {
+	ChangeDetectionStrategy,
+	Component,
+	computed,
+	type ElementRef,
+	effect,
+	inject,
+	input,
+	signal,
+	untracked,
+	viewChild,
+} from "@angular/core";
+import { form, FormField, FormRoot, maxLength } from "@angular/forms/signals";
+import { Router, RouterLink } from "@angular/router";
+import { GENDERS, ORIENTATIONS, type UserWithRelation } from "../../../types/matcha";
+import { FieldErrors } from "../../components/forms/field-errors";
+import { Icon } from "../../components/ui/icon";
+import { Api, apiErrorCode, apiErrorMessage, apiStatus } from "../../services/api";
+import { ChatService } from "../../services/chat";
+import { ToastService } from "../../services/toast";
+import { TokenStore } from "../../services/token-store";
+import { UsersService } from "../../services/users";
+
+export const REPORT_REASON_MAX = 255;
+
+type Action = "like" | "block" | "report" | "chat";
+
+/** Someone else's profile, with the like, block, report and chat actions. */
+@Component({
+	selector: "app-user-profile",
+	imports: [RouterLink, DecimalPipe, DatePipe, Icon, FormField, FormRoot, FieldErrors],
+	changeDetection: ChangeDetectionStrategy.OnPush,
+	template: `
+		<div class="page">
+			@if (loading()) {
+				<p class="muted empty" role="status">Loading…</p>
+			} @else if (loadError(); as error) {
+				<div class="card empty">
+					<p class="alert error" role="alert">{{ error }}</p>
+					<p><a routerLink="/discover">Back to Discover</a></p>
+				</div>
+			} @else if (user(); as u) {
+				<header class="summary card">
+					<div class="identity">
+						@if (mainPhoto(); as src) {
+							<img class="avatar" [src]="src" [alt]="u.first_name" width="96" height="96" />
+						} @else {
+							<span class="avatar placeholder"><app-icon name="user" [size]="40" /></span>
+						}
+						<div>
+							<h1>{{ u.first_name }} {{ u.last_name }}</h1>
+							<p class="muted">&#64;{{ u.name }} · {{ u.age }} years old</p>
+							<p class="presence" [class.online]="u.online_status">
+								@if (u.online_status) {
+									Online now
+								} @else if (u.last_seen) {
+									Last seen {{ u.last_seen | date: "d MMM y, HH:mm" }}
+								} @else {
+									Offline
+								}
+							</p>
+						</div>
+					</div>
+					<p class="chips">
+						@if (u.relation.connected) {
+							<span class="chip accent"><app-icon name="heart" [size]="14" [filled]="true" /> Connected</span>
+						} @else if (u.relation.likes_me) {
+							<span class="chip accent"><app-icon name="heart" [size]="14" /> Likes you</span>
+						}
+						@if (u.relation.liked_by_me && !u.relation.connected) {
+							<span class="chip">You like them</span>
+						}
+						@if (u.relation.blocked_by_me) {
+							<span class="chip">Blocked</span>
+						}
+						@if (u.relation.reported_by_me) {
+							<span class="chip">Reported</span>
+						}
+					</p>
+					<div class="actions">
+						@if (u.relation.liked_by_me) {
+							<button type="button" class="btn" [disabled]="busy() !== null" (click)="toggleLike()">
+								<app-icon name="heart" [size]="18" [filled]="true" /> Unlike
+							</button>
+						} @else {
+							<button
+								type="button"
+								class="btn primary"
+								[disabled]="busy() !== null || u.relation.blocked_by_me"
+								(click)="toggleLike()"
+							>
+								<app-icon name="heart" [size]="18" /> {{ u.relation.likes_me ? "Like back" : "Like" }}
+							</button>
+						}
+						@if (u.relation.connected) {
+							<button type="button" class="btn" [disabled]="busy() !== null" (click)="openChat()">
+								<app-icon name="chat" [size]="18" /> Chat
+							</button>
+						}
+						<button type="button" class="btn" [disabled]="busy() !== null" (click)="toggleBlock()">
+							<app-icon name="block" [size]="18" /> {{ u.relation.blocked_by_me ? "Unblock" : "Block" }}
+						</button>
+						<button
+							type="button"
+							class="btn danger"
+							[disabled]="busy() !== null || u.relation.reported_by_me"
+							(click)="openReport()"
+						>
+							<app-icon name="flag" [size]="18" /> {{ u.relation.reported_by_me ? "Reported" : "Report fake account" }}
+						</button>
+					</div>
+					@if (needsPhoto()) {
+						<p class="alert error" role="alert">
+							You need a profile picture before you can like someone.
+							<a routerLink="/profile" fragment="photos-title">Add a photo to your profile</a>.
+						</p>
+					} @else if (actionError(); as error) {
+						<p class="alert error" role="alert">{{ error }}</p>
+					}
+				</header>
+
+				@if (gallery().length) {
+					<section class="card" aria-labelledby="gallery-title">
+						<h2 id="gallery-title">Photos</h2>
+						<ul class="gallery">
+							@for (src of gallery(); track src; let i = $index) {
+								<li><img [src]="src" [alt]="u.first_name + ', photo ' + (i + 1)" loading="lazy" /></li>
+							}
+						</ul>
+					</section>
+				}
+
+				<section class="card" aria-labelledby="about-title">
+					<h2 id="about-title">About</h2>
+					@if (u.bio) {
+						<p class="bio">{{ u.bio }}</p>
+					}
+					<dl class="facts">
+						<div>
+							<dt>Gender</dt>
+							<dd>{{ genderLabel() }}</dd>
+						</div>
+						<div>
+							<dt>Looking for</dt>
+							<dd>{{ orientationLabel() }}</dd>
+						</div>
+						<div>
+							<dt>Birth date</dt>
+							<dd>{{ u.birth_date | date: "d MMMM y" }}</dd>
+						</div>
+						@if (u.distance_km !== null) {
+							<div>
+								<dt>Distance</dt>
+								<dd>{{ u.distance_km | number: "1.0-1" }} km</dd>
+							</div>
+						}
+						<div>
+							<dt>Fame</dt>
+							<dd>{{ u.fame_rating | number: "1.1-1" }} / 5</dd>
+						</div>
+						<div>
+							<dt>Popularity</dt>
+							<dd>{{ u.views }} views · {{ u.likes_received }} likes · {{ u.matches }} matches</dd>
+						</div>
+					</dl>
+					@if (u.hashtags.length) {
+						<h3>Interests</h3>
+						<p class="chips">
+							@for (tag of u.hashtags; track tag) {
+								<span class="chip">#{{ tag }}</span>
+							}
+						</p>
+					}
+				</section>
+			}
+		</div>
+
+		<dialog #reportDialog aria-labelledby="report-title" (close)="reportClosed()">
+			<form class="form" [formRoot]="reportForm" novalidate>
+				<h2 id="report-title">Report a fake account?</h2>
+				<p class="muted">
+					Our moderators will review this profile. Reported profiles no longer appear in your suggestions.
+				</p>
+				<div class="field">
+					<label for="report-reason">Reason (optional)</label>
+					<textarea id="report-reason" rows="3" [formField]="reportForm.reason"></textarea>
+					<span class="hint">{{ reportForm.reason().value().length }} / {{ reasonMax }}</span>
+					<app-field-errors [field]="reportForm.reason" />
+				</div>
+				<div class="dialog-actions">
+					<button type="button" class="btn" (click)="reportDialog.close()">Cancel</button>
+					<button type="submit" class="btn danger" [disabled]="reportForm().submitting()">Report</button>
+				</div>
+			</form>
+		</dialog>
+	`,
+	styles: `
+		.summary {
+			display: grid;
+			gap: var(--space-4);
+		}
+		.identity {
+			display: flex;
+			align-items: center;
+			gap: var(--space-4);
+			--avatar-size: clamp(4.5rem, 18vw, 6rem);
+		}
+		.placeholder {
+			display: grid;
+			place-items: center;
+			color: var(--color-text-muted);
+		}
+		h1 {
+			font-size: var(--font-size-xl);
+			overflow-wrap: anywhere;
+		}
+		.presence {
+			display: inline-flex;
+			align-items: center;
+			gap: var(--space-2);
+			font-size: var(--font-size-sm);
+			color: var(--color-text-muted);
+
+			&::before {
+				content: "";
+				inline-size: 0.6rem;
+				block-size: 0.6rem;
+				border-radius: 50%;
+				background: var(--color-border);
+			}
+			&.online::before {
+				background: var(--color-success);
+			}
+		}
+		.chips:empty {
+			display: none;
+		}
+		.actions {
+			display: flex;
+			flex-wrap: wrap;
+			gap: var(--space-2);
+		}
+		.gallery {
+			display: grid;
+			grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
+			gap: var(--space-2);
+			margin: var(--space-3) 0 0;
+			padding: 0;
+			list-style: none;
+
+			img {
+				inline-size: 100%;
+				aspect-ratio: 4 / 5;
+				object-fit: cover;
+				border-radius: var(--radius-sm);
+				background: var(--color-surface-2);
+			}
+		}
+		.bio {
+			white-space: pre-line;
+			overflow-wrap: anywhere;
+			margin-block: var(--space-3);
+		}
+		.facts {
+			display: grid;
+			grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+			gap: var(--space-3);
+			margin: var(--space-3) 0;
+
+			dt {
+				font-size: var(--font-size-sm);
+				color: var(--color-text-muted);
+			}
+			dd {
+				margin: 0;
+				font-weight: 600;
+			}
+		}
+		h3 {
+			margin-block: var(--space-4) var(--space-2);
+			font-size: var(--font-size-md);
+		}
+		.dialog-actions {
+			display: flex;
+			justify-content: flex-end;
+			gap: var(--space-2);
+		}
+	`,
+})
+export class UserProfile {
+	/** Route parameter, bound through withComponentInputBinding. */
+	readonly id = input.required<string>();
+
+	private readonly users = inject(UsersService);
+	private readonly api = inject(Api);
+	private readonly chat = inject(ChatService);
+	private readonly toast = inject(ToastService);
+	private readonly tokens = inject(TokenStore);
+	private readonly router = inject(Router);
+
+	protected readonly user = signal<UserWithRelation | null>(null);
+	protected readonly loading = signal(true);
+	protected readonly loadError = signal<string | null>(null);
+	protected readonly busy = signal<Action | null>(null);
+	protected readonly actionError = signal<string | null>(null);
+	protected readonly needsPhoto = signal(false);
+	protected readonly reasonMax = REPORT_REASON_MAX;
+
+	private readonly reportDialog = viewChild.required<ElementRef<HTMLDialogElement>>("reportDialog");
+
+	protected readonly mainPhoto = computed(() => this.api.mediaUrl(this.user()?.main_photo_url ?? null));
+	protected readonly gallery = computed(() =>
+		(this.user()?.photos ?? [])
+			.map((p) => this.api.mediaUrl(p.image_url))
+			.filter((src): src is string => src !== null),
+	);
+	protected readonly genderLabel = computed(
+		() => GENDERS.find((g) => g.value === this.user()?.gender)?.label ?? "Not specified",
+	);
+	protected readonly orientationLabel = computed(
+		() => ORIENTATIONS.find((o) => o.value === this.user()?.sexual_orientation)?.label ?? "Not specified",
+	);
+
+	protected readonly reportForm = form(
+		signal({ reason: "" }),
+		(p) => {
+			maxLength(p.reason, REPORT_REASON_MAX, {
+				message: `Keep the reason under ${REPORT_REASON_MAX} characters.`,
+			});
+		},
+		{
+			submission: {
+				action: async (f) => {
+					const u = this.user();
+					if (!u) return undefined;
+					try {
+						await this.users.report(u.id, f.reason().value().trim());
+						this.patchRelation({ reported_by_me: true });
+						this.reportDialog().nativeElement.close();
+						this.toast.success("Thank you. The profile has been reported.");
+						return undefined;
+					} catch (err) {
+						return { kind: "server", message: apiErrorMessage(err), fieldTree: f.reason };
+					}
+				},
+			},
+		},
+	);
+
+	constructor() {
+		effect(() => {
+			const id = this.id();
+			untracked(() => void this.load(id));
+		});
+	}
+
+	private async load(id: string): Promise<void> {
+		if (id === this.tokens.userId()) {
+			void this.router.navigate(["/profile"]);
+			return;
+		}
+		this.loading.set(true);
+		this.loadError.set(null);
+		this.actionError.set(null);
+		this.needsPhoto.set(false);
+		try {
+			const user = await this.users.get(id);
+			if (id !== this.id()) return;
+			this.user.set({ ...user, photos: user.photos ?? [], hashtags: user.hashtags ?? [] });
+		} catch (err) {
+			if (id !== this.id()) return;
+			this.user.set(null);
+			this.loadError.set(apiStatus(err) === 404 ? "This profile does not exist or is not available." : apiErrorMessage(err));
+		} finally {
+			if (id === this.id()) this.loading.set(false);
+		}
+	}
+
+	private patchRelation(patch: Partial<UserWithRelation["relation"]>): void {
+		this.user.update((u) => (u ? { ...u, relation: { ...u.relation, ...patch } } : u));
+	}
+
+	private async run(action: Action, work: (u: UserWithRelation) => Promise<void>): Promise<void> {
+		const u = this.user();
+		if (!u || this.busy()) return;
+		this.busy.set(action);
+		this.actionError.set(null);
+		this.needsPhoto.set(false);
+		try {
+			await work(u);
+		} catch (err) {
+			if (apiStatus(err) === 403 && apiErrorCode(err) === "NO_PROFILE_PICTURE") this.needsPhoto.set(true);
+			else this.actionError.set(apiErrorMessage(err));
+		} finally {
+			this.busy.set(null);
+		}
+	}
+
+	protected toggleLike(): Promise<void> {
+		return this.run("like", async (u) => {
+			const res = u.relation.liked_by_me ? await this.users.unlike(u.id) : await this.users.like(u.id);
+			this.patchRelation({ liked_by_me: res.liked, connected: res.connected });
+			if (res.connected && !u.relation.connected) {
+				this.toast.success(`It's a match! You can now chat with ${u.first_name}.`);
+			}
+		});
+	}
+
+	protected toggleBlock(): Promise<void> {
+		return this.run("block", async (u) => {
+			if (u.relation.blocked_by_me) {
+				await this.users.unblock(u.id);
+				this.patchRelation({ blocked_by_me: false });
+			} else {
+				await this.users.block(u.id);
+				this.patchRelation({ blocked_by_me: true, liked_by_me: false, connected: false });
+				this.toast.success(`${u.first_name} is blocked: they will not appear in your searches or notifications.`);
+			}
+		});
+	}
+
+	protected openChat(): Promise<void> {
+		return this.run("chat", async (u) => {
+			let room = this.chat.roomWith(u.id);
+			if (!room) {
+				await this.chat.loadRooms();
+				room = this.chat.roomWith(u.id);
+			}
+			await this.router.navigate(room ? ["/chat", room.id] : ["/chat"]);
+		});
+	}
+
+	protected openReport(): void {
+		this.reportForm().reset({ reason: "" });
+		this.reportDialog().nativeElement.showModal();
+	}
+
+	protected reportClosed(): void {
+		this.reportForm().reset({ reason: "" });
+	}
+}
