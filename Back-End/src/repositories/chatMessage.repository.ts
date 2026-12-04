@@ -42,16 +42,4 @@ export class ChatMessageRepository extends BaseRepository<ChatMessage> {
 			baseUrl,
 		);
 	}
-
-	async markMessagesAsRead(messageIds: string[]): Promise<boolean> {
-		const query = `
-			UPDATE chat_messages
-			SET read_at = CURRENT_TIMESTAMP
-			WHERE id = ANY($1)
-		`;
-
-		const result = await this.pool.query(query, [messageIds]);
-
-		return (result.rowCount ?? 0) > 0;
-	}
 }

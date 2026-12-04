@@ -8,7 +8,6 @@ import { HttpError } from "@utils/http";
 import { detectImageType } from "@utils/image-type";
 import { removeStoredFile, storeUserImage } from "@utils/upload-storage";
 import { pool } from "../database";
-import { logger } from "../server";
 
 export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 
@@ -74,9 +73,7 @@ export class PhotoService {
 	async deletePhoto(photoId: string, userId: string): Promise<boolean> {
 		const filePath = await this.photoRepository.deleteByIdAndUser(photoId, userId);
 		if (filePath === null) return false;
-		await removeStoredFile(filePath).catch((error: unknown) =>
-			logger.warn(`Could not remove photo file ${filePath}: ${error}`),
-		);
+		await removeStoredFile(filePath);
 		return true;
 	}
 

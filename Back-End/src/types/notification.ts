@@ -1,16 +1,14 @@
-export const NOTIFICATION_TYPES = [
-	"LIKE",
-	"PROFILE_VIEW",
-	"MATCH",
-	"UNLIKE",
-	"MESSAGE",
+export type NotificationType =
+	| "LIKE"
+	| "PROFILE_VIEW"
+	| "MATCH"
+	| "UNLIKE"
+	| "MESSAGE"
 	// Bonus: real-life dates
-	"DATE_PROPOSED",
-	"DATE_ACCEPTED",
-	"DATE_DECLINED",
-	"DATE_CANCELLED",
-] as const;
-export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
+	| "DATE_PROPOSED"
+	| "DATE_ACCEPTED"
+	| "DATE_DECLINED"
+	| "DATE_CANCELLED";
 export type NotificationStatus = "pending" | "sent" | "failed";
 
 /** Who caused the notification (null for system notifications or a deleted account). */
@@ -33,6 +31,3 @@ export interface NotificationDTO {
 	created_at: string;
 }
 
-export function isNotificationType(value: unknown): value is NotificationType {
-	return NOTIFICATION_TYPES.some((type) => type === value);
-}

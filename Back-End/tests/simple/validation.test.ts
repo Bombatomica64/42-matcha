@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest";
 import { ValidationSchemas } from "../../src/utils/validation";
 
 describe("Simple Validation Tests", () => {

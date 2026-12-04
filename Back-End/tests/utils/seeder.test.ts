@@ -2,9 +2,9 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
-import { afterAll, beforeAll, describe, expect, it } from "@jest/globals";
 import type { Express } from "express";
 import request from "supertest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { server } from "../../src/server";
 import { detectImageType } from "../../src/utils/image-type";
 import { avatarPng, seedUsers } from "../../src/utils/seeder";

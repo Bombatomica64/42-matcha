@@ -8,4 +8,3 @@ export interface UserIdentity {
 	created_at: Date;
 }
 
-export type CreateUserIdentity = Omit<UserIdentity, "id" | "created_at">;

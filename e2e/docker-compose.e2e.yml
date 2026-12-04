@@ -1,0 +1,50 @@
+# Services for the Playwright suite: an empty Postgres (the API seeds it with 500 profiles on
+# start), Redis and Mailpit. Everything lives in tmpfs and disappears on `down`.
+# Started and stopped by scripts/stack.ts (the first webServer in playwright.config.ts).
+name: matcha-e2e
+
+services:
+  db:
+    build:
+      context: ../Db
+    environment:
+      POSTGRES_DB: matcha_e2e
+      POSTGRES_USER: matcha
+      POSTGRES_PASSWORD: matcha
+    ports:
+      - "127.0.0.1:${E2E_DB_PORT:-5434}:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U matcha -d matcha_e2e"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  redis:
+    image: redis:8.2-alpine
+    ports:
+      - "127.0.0.1:${E2E_REDIS_PORT:-6381}:6379"
+    tmpfs:
+      - /data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep PONG"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  # Starts last, so "Mailpit answers" means the database and Redis are healthy too.
+  mailpit:
+    image: axllent/mailpit:v1.27
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+      MP_MAX_MESSAGES: "5000"
+    ports:
+      - "127.0.0.1:${E2E_SMTP_PORT:-1027}:1025"
+      - "127.0.0.1:${E2E_MAILPIT_PORT:-8027}:8025"

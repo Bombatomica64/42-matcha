@@ -2,6 +2,7 @@ import { type JobsOptions, type Processor, Queue, QueueEvents, Worker } from "bu
 import { env } from "../config/env";
 import type { NotificationType } from "../types/notification";
 import { createAndEmitNotification } from "../utils/notification-worker";
+import { onShutdown } from "../utils/shutdown";
 
 const connection = { connection: { url: env.REDIS_URL } };
 
@@ -28,6 +29,12 @@ export const notificationWorker = new Worker<NotificationJobData>(
 );
 
 export const notificationEvents = new QueueEvents(NOTIFICATION_QUEUE, connection);
+
+onShutdown("notification queue", async () => {
+	await notificationWorker.close();
+	await notificationEvents.close();
+	await notificationQueue.close();
+});
 
 export async function enqueueNotification(data: NotificationJobData, opts?: JobsOptions) {
 	return notificationQueue.add("notify", data, {

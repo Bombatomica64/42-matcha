@@ -52,19 +52,61 @@ npm --prefix Back-End ci && npm --prefix Back-End run dev
 npm --prefix Front-End ci --legacy-peer-deps && npm --prefix Front-End start   # development config, API at http://localhost:3000
 ```
 
-## Tests and checks
+## Tests
+
+Three suites, all meant to be re-run often on your own machine.
+
+### API: Vitest
 
 ```bash
 cd Back-End
-npm run test:db:start   # throw-away Postgres on :5433 and Redis on :6380
-npm test
+npm run test:db:start   # throw-away Postgres :5433, Redis :6380, Mailpit :1025/:8025
+npm test                # or test:watch; test:coverage fails under the thresholds in vitest.config.ts
 npm run test:db:stop
-npm run lint            # Biome
-npx tsc --noEmit
+npm run lint && npm run typecheck
+```
 
-cd ../Front-End
+The specs run one file at a time against that database and truncate it between tests, so it must
+never be a database you care about. To move the services, set `TEST_DB_PORT`, `TEST_REDIS_PORT`,
+`TEST_SMTP_PORT` and `TEST_MAILPIT_PORT` for `test:db:start`, then point `npm test` at them with
+`DATABASE_URL` and `REDIS_URL` (or a git-ignored `Back-End/.env.test`).
+
+### Web client: Vitest
+
+```bash
+cd Front-End
+npm test                # watch mode; test:ci runs once, test:coverage checks the thresholds
 npx ng build            # must build without errors or warnings
 ```
+
+### End to end: Playwright
+
+`e2e/` drives the real app in Chromium, Firefox and a 360 px touch phone (Chromium). One command
+starts everything it needs: a docker stack (Postgres seeded with the 500 demo profiles, Redis,
+Mailpit), the API with `npm run dev` and the web client with `ng serve --configuration=e2e`.
+
+```bash
+npm --prefix Back-End ci && npm --prefix Front-End ci --legacy-peer-deps && npm --prefix e2e ci
+npx --prefix e2e playwright install --with-deps chromium firefox   # once per machine
+npm --prefix e2e test                   # all three projects
+npm --prefix e2e test -- --project=firefox tests/chat.spec.ts
+npm --prefix e2e run test:ui            # pick and watch tests; test:headed shows the browsers
+npm --prefix e2e run report             # HTML report of the last run, with traces of failures
+```
+
+- Ports default to 5434, 6381, 1027/8027 (Mailpit), 3100 (API) and 4201 (web). Copy
+  `e2e/.env.example` to `e2e/.env` to change them; `E2E_WORKERS` sets the parallelism.
+- The stack is removed after the run. `E2E_KEEP=1` keeps it with its seeded database, so the next
+  run starts faster. Outside CI an API or web client already listening on its port is reused.
+- Every test fails on any browser console error or warning. The allowed exceptions are listed in
+  `e2e/support/fixtures.ts`.
+- E-mails (verification, password reset) go to Mailpit, and the tests follow the links from
+  there. The per-IP rate limits are raised for the run through `RATE_LIMIT_MAX` and
+  `AUTH_RATE_LIMIT_MAX`.
+- Tests create their own users and only read the seeded ones, so they run in any order.
+
+CI runs the API and web client suites on every push and pull request. The end-to-end job runs on
+pull requests, and by hand from the Actions tab (workflow_dispatch).
 
 ## Secrets
 

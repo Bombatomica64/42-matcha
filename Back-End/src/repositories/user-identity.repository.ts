@@ -1,4 +1,4 @@
-import type { CreateUserIdentity, UserIdentity } from "@models/user-identity.entity";
+import type { UserIdentity } from "@models/user-identity.entity";
 import { BaseRepository } from "@orm/base-repository";
 import type { Pool } from "pg";
 
@@ -14,24 +14,6 @@ export class UserIdentityRepository extends BaseRepository<UserIdentity> {
 		});
 	}
 
-	async upsertIdentity(identity: CreateUserIdentity): Promise<UserIdentity> {
-		const query = `
-      INSERT INTO user_identities (user_id, provider_id, provider_user_id, email, profile)
-      VALUES ($1, $2, $3, $4, $5)
-      ON CONFLICT (provider_id, provider_user_id)
-      DO UPDATE SET user_id = EXCLUDED.user_id, email = EXCLUDED.email, profile = EXCLUDED.profile
-      RETURNING *
-    `;
-		const params = [
-			identity.user_id,
-			identity.provider_id,
-			identity.provider_user_id,
-			identity.email ?? null,
-			identity.profile ? JSON.stringify(identity.profile) : null,
-		];
-		const result = await this.query(query, params);
-		return result.rows[0] as UserIdentity;
-	}
 
 	async listForUser(
 		userId: string,

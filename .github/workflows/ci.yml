@@ -5,10 +5,16 @@ on:
     branches: [ main, develop ]
   pull_request:
     branches: [ main, develop ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   test:
+    name: API (Vitest)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     services:
       postgres:
@@ -62,6 +68,10 @@ jobs:
       working-directory: ./Back-End
       run: npm run lint
 
+    - name: Type-check
+      working-directory: ./Back-End
+      run: npm run typecheck
+
     - name: Run tests
       working-directory: ./Back-End
       env:
@@ -72,12 +82,79 @@ jobs:
         SESSION_SECRET: test-session-secret-for-ci
         CORS_ORIGIN: http://localhost:4200
         API_URL: http://localhost:3001
-      run: npm run test:ci
+      run: npm run test:coverage
 
     - name: Upload coverage reports
+      if: ${{ !cancelled() }}
       uses: codecov/codecov-action@v3
       with:
         file: ./Back-End/coverage/lcov.info
         flags: backend
         name: backend-coverage
         fail_ci_if_error: false
+
+  frontend:
+    name: Web client (build, Vitest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+        cache: 'npm'
+        cache-dependency-path: Front-End/package-lock.json
+
+    - name: Install dependencies
+      working-directory: ./Front-End
+      run: npm ci --legacy-peer-deps
+
+    - name: Build
+      working-directory: ./Front-End
+      run: npx ng build
+
+    - name: Run tests
+      working-directory: ./Front-End
+      run: npm run test:coverage
+
+  e2e:
+    name: End to end (Playwright)
+    # Docker stack, two browsers, three projects: on pull requests and by hand, not on every push.
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '24'
+
+    - name: Install dependencies
+      run: |
+        npm --prefix Back-End ci
+        npm --prefix Front-End ci --legacy-peer-deps
+        npm --prefix e2e ci
+
+    - name: Install browsers
+      working-directory: ./e2e
+      run: npx playwright install --with-deps chromium firefox
+
+    - name: Run the end-to-end suite
+      working-directory: ./e2e
+      run: npm test
+
+    - name: Upload the report
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: playwright-report
+        path: e2e/playwright-report/
+        retention-days: 14

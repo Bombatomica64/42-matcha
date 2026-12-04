@@ -1,15 +1,11 @@
-#!/bin/bash
+#!/usr/bin/env bash
+# Stop the test services. Data lives in tmpfs, so it is gone either way; --clean also removes
+# volumes and orphans left by older versions of the compose file.
+set -euo pipefail
+cd "$(dirname "$0")/.."
 
-# Stop and remove test services (DB + Redis)
-echo "🛑 Stopping test services (Postgres + Redis)..."
-docker compose -f docker-compose.test.yml down
-
-# Remove volumes if --clean flag is provided
-if [ "$1" = "--clean" ]; then
-    echo "🧹 Cleaning up test services volumes..."
-    docker compose -f docker-compose.test.yml down -v
-    echo "✅ Test services cleaned up"
+if [ "${1:-}" = "--clean" ]; then
+	docker compose -f docker-compose.test.yml down -v --remove-orphans
 else
-    echo "✅ Test services stopped (data preserved)"
-    echo "💡 Use --clean flag to remove all test data"
+	docker compose -f docker-compose.test.yml down
 fi

@@ -17,7 +17,7 @@
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true,
     "baseUrl": ".",
-    "types": ["jest", "node"],
+    "types": ["node"],
     "paths": {
       "@/*": ["./src/*"],
       "@generated/*": ["./src/generated/*"],

@@ -169,7 +169,7 @@ function serverField(f: FieldTree<ProfileModel>, message: string): FieldTree<str
 					}
 					Click the map or drag the marker to move it.
 				</p>
-				<app-map [point]="location()" height="20rem" (pointChange)="location.set($event)" />
+				<app-map data-testid="profile-location-map" [point]="location()" height="20rem" (pointChange)="location.set($event)" />
 				<div class="actions">
 					<button type="button" class="btn primary" [disabled]="!locationChanged() || savingLocation()" (click)="saveLocation()">
 						Save location
@@ -305,12 +305,16 @@ export class Profile {
 	);
 
 	constructor() {
-		// Fill the form from the profile whenever it (re)loads, unless the user is editing.
+		// Fill the form from the profile when it first loads, and on later reloads unless the user
+		// is editing. The first fill ignores `dirty`: in Firefox the empty date input reports a
+		// validity change on creation, which Signal Forms counts as an edit.
+		let filled = false;
 		effect(() => {
 			const me = this.me();
 			if (!me) return;
 			untracked(() => {
-				if (!this.profileForm().dirty()) this.resetForm();
+				if (!filled || !this.profileForm().dirty()) this.resetForm();
+				filled = true;
 				this.location.set(me.location);
 			});
 		});

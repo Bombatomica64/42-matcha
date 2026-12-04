@@ -23,6 +23,14 @@ export function describeNotification(n: AppNotification): string {
 			return `${who} unliked you`;
 		case "MESSAGE":
 			return `${who} sent you a message`;
+		case "DATE_PROPOSED":
+			return `${who} invited you on a date`;
+		case "DATE_ACCEPTED":
+			return `${who} accepted your date`;
+		case "DATE_DECLINED":
+			return `${who} declined your date`;
+		case "DATE_CANCELLED":
+			return `${who} cancelled your date`;
 	}
 }
 
@@ -32,6 +40,7 @@ export function notificationLink(n: AppNotification): string {
 		const room = n.metadata?.["chat_room_id"];
 		return typeof room === "string" ? `/chat/${room}` : "/chat";
 	}
+	if (n.type.startsWith("DATE_")) return "/dates";
 	return n.actor_id ? `/users/${n.actor_id}` : "/notifications";
 }
 
