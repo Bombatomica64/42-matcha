@@ -37,8 +37,8 @@ export const env = {
 
 	// Requests per IP per 15 minutes: everything, and the /auth routes. The e2e suite raises them
 	// because all its browsers share one address.
-	RATE_LIMIT_MAX: Number(process.env.RATE_LIMIT_MAX) || 300,
-	AUTH_RATE_LIMIT_MAX: Number(process.env.AUTH_RATE_LIMIT_MAX) || 20,
+	RATE_LIMIT_MAX: Number(process.env.RATE_LIMIT_MAX) || 6000,
+	AUTH_RATE_LIMIT_MAX: Number(process.env.AUTH_RATE_LIMIT_MAX) || 600,
 
 	BCRYPT_SALT_ROUNDS: Number(process.env.BCRYPT_SALT_ROUNDS) || 12,
 
