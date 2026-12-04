@@ -4,7 +4,7 @@ import { TestBed } from "@angular/core/testing";
 import { environment } from "../../environments/environment";
 import type { Photo, SelfUser } from "../../types/matcha";
 import { expectRequest, respond } from "../testing/http";
-import { MAX_PHOTOS, ProfileService } from "./profile";
+import { MAX_PHOTOS, PROFILE_STEPS_TOTAL, ProfileService } from "./profile";
 
 const url = (path: string) => `${environment.apiUrl}${path}`;
 
@@ -73,11 +73,15 @@ describe("ProfileService", () => {
 	describe("missing", () => {
 		it("is empty before the profile loads", () => {
 			expect(profile.missing()).toEqual([]);
+			expect(profile.missingSteps()).toEqual([]);
+			expect(profile.completedSteps()).toBe(0);
 		});
 
 		it("is empty for a complete profile", async () => {
 			await load(selfUser());
 			expect(profile.missing()).toEqual([]);
+			expect(profile.missingSteps()).toEqual([]);
+			expect(profile.completedSteps()).toBe(PROFILE_STEPS_TOTAL);
 		});
 
 		it("lists everything that is absent", async () => {
@@ -93,6 +97,15 @@ describe("ProfileService", () => {
 			);
 			expect(profile.missing()).toHaveLength(6);
 			expect(profile.missing()[0]).toMatch(/profile picture/);
+			expect(profile.missingSteps().map((s) => s.fragment)).toEqual([
+				"photos-title",
+				"details-title",
+				"details-title",
+				"details-title",
+				"tags-title",
+				"location-title",
+			]);
+			expect(profile.completedSteps()).toBe(0);
 		});
 
 		it("falls back to the photo list for the profile picture when the flag is absent", async () => {

@@ -83,7 +83,9 @@ export class Login {
 						await this.router.navigateByUrl("/discover");
 						return undefined;
 					} catch (err) {
-						this.error.set(apiErrorMessage(err, "Invalid credentials."));
+						this.error.set(
+							apiErrorMessage(err, "That username or password didn't match. Check them and try again, or reset your password."),
+						);
 						return undefined;
 					}
 				},

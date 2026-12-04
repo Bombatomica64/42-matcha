@@ -1,6 +1,7 @@
 import { DatePipe } from "@angular/common";
 import { Component, computed, inject, type OnInit, signal } from "@angular/core";
 import { RouterLink } from "@angular/router";
+import { EmptyState, type EmptyMotif } from "../../components/ui/empty-state";
 import { Api, apiErrorMessage } from "../../services/api";
 import {
 	type DateAction,
@@ -16,12 +17,15 @@ const DATE_DURATION_MINUTES = 120;
 interface Tab {
 	scope: DateScope;
 	label: string;
-	empty: string;
+	emptyTitle: string;
+	emptyDetail: string;
+	emptyAction?: { label: string; link: string };
+	motif: EmptyMotif;
 }
 
 @Component({
 	selector: "app-dates",
-	imports: [DatePipe, RouterLink],
+	imports: [DatePipe, EmptyState, RouterLink],
 	templateUrl: "./dates.html",
 	styleUrl: "./dates.scss",
 })
@@ -30,9 +34,29 @@ export class Dates implements OnInit {
 	private readonly dates = inject(DatesApi);
 
 	readonly tabs: readonly Tab[] = [
-		{ scope: "upcoming", label: "Upcoming", empty: "No confirmed dates yet." },
-		{ scope: "pending", label: "Pending", empty: "No invitations waiting for an answer." },
-		{ scope: "past", label: "Past", empty: "Nothing here yet." },
+		{
+			scope: "upcoming",
+			label: "Upcoming",
+			emptyTitle: "No upcoming dates yet",
+			emptyDetail: "Once you and a match agree on a time and place, your date appears here.",
+			emptyAction: { label: "Open chat", link: "/chat" },
+			motif: "cup",
+		},
+		{
+			scope: "pending",
+			label: "Pending",
+			emptyTitle: "No invitations waiting",
+			emptyDetail: "You can propose a date from any conversation once you're connected.",
+			emptyAction: { label: "Open chat", link: "/chat" },
+			motif: "pair",
+		},
+		{
+			scope: "past",
+			label: "Past",
+			emptyTitle: "No past dates yet",
+			emptyDetail: "Earlier, declined, and cancelled invitations are kept here for reference.",
+			motif: "enso",
+		},
 	];
 
 	readonly active = signal<DateScope>("upcoming");
@@ -83,7 +107,7 @@ export class Dates implements OnInit {
 			]);
 			this.lists.set({ upcoming, pending, past });
 		} catch (error) {
-			this.error.set(apiErrorMessage(error, "Could not load your dates."));
+			this.error.set(apiErrorMessage(error, "We couldn't load your dates. Refresh or try again in a moment."));
 		} finally {
 			this.loading.set(false);
 		}
@@ -123,7 +147,7 @@ export class Dates implements OnInit {
 		} catch (error) {
 			this.busyId.set(null);
 			await this.reload();
-			this.error.set(apiErrorMessage(error, "That did not work. Please try again."));
+			this.error.set(apiErrorMessage(error, "That didn't go through. Check your connection and try again."));
 		}
 	}
 

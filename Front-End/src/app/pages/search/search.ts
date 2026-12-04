@@ -4,6 +4,7 @@ import { BrowseFilters } from "../../components/browse/browse-filters";
 import { type BrowseCriteria, buildBrowseQuery } from "../../components/browse/browse-query";
 import { BrowseResults } from "../../components/browse/browse-results";
 import { Pager } from "../../components/browse/pager";
+import { EmptyState } from "../../components/ui/empty-state";
 import { UsersService } from "../../services/users";
 
 const PAGE_SIZE = 24;
@@ -11,7 +12,7 @@ const PAGE_SIZE = 24;
 /** Advanced search: age and fame ranges, a place and radius, interest tags. */
 @Component({
 	selector: "app-search",
-	imports: [BrowseFilters, BrowseResults],
+	imports: [BrowseFilters, BrowseResults, EmptyState],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	template: `
 		<section class="page">
@@ -22,7 +23,11 @@ const PAGE_SIZE = 24;
 			@if (searched()) {
 				<app-browse-results [pager]="pager" />
 			} @else {
-				<p class="empty">Choose one or more criteria, then search.</p>
+				<app-empty-state
+					motif="enso"
+					title="Search by what matters to you"
+					detail="Choose one or more criteria, then search."
+				/>
 			}
 		</section>
 	`,

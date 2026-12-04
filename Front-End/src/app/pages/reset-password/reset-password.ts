@@ -14,7 +14,7 @@ import { AuthService } from "../../services/auth";
 		<section class="page-narrow card">
 			<h1>Choose a new password</h1>
 			@if (!token()) {
-				<p class="alert error" role="alert">This reset link is incomplete.</p>
+				<p class="alert error" role="alert">This reset link is incomplete. Request a fresh one to choose a new password.</p>
 				<p><a routerLink="/forgot-password">Request a new link</a></p>
 			} @else if (done()) {
 				<p class="alert success" role="status">Your password has been changed.</p>
@@ -80,7 +80,7 @@ export class ResetPassword {
 						this.done.set(true);
 						return undefined;
 					} catch (err) {
-						const message = apiErrorMessage(err, "The password could not be changed.");
+						const message = apiErrorMessage(err, "We couldn't update your password. Request a fresh reset link and try again.");
 						if (apiErrorCode(err) === "WEAK_PASSWORD") {
 							return { kind: "server", message, fieldTree: f.password };
 						}

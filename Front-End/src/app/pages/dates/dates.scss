@@ -96,11 +96,20 @@
 }
 
 .dates__empty {
-  padding: 32px 16px;
   border: 1px dashed var(--dates-border);
   border-radius: var(--dates-radius);
   color: var(--dates-muted);
   text-align: center;
+}
+
+p.dates__empty {
+  padding: 32px 16px;
+}
+
+.dates__empty a.btn {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
 }
 
 .date-card {
