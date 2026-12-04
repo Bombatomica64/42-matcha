@@ -1,5 +1,5 @@
 import { Component, inject, output, input, signal, computed, effect } from '@angular/core';
-import { CommonModule } from '@angular/common';
+
 import { MessageService } from 'primeng/api';
 import { PrimeNG } from 'primeng/config';
 import { FileUpload } from 'primeng/fileupload';
@@ -29,9 +29,8 @@ type FileUploadSelectEvent = { files: File[] | FileList };
     ButtonModule,
     BadgeModule,
     ToastModule,
-    CommonModule,
     DialogModule
-  ],
+],
   providers: [MessageService],
   template: `
     <p-dialog

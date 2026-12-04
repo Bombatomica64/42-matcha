@@ -14,7 +14,7 @@ import {
 import { animate, state, style, transition, trigger } from "@angular/animations";
 import { ButtonModule } from "primeng/button";
 import { CardModule } from "primeng/card";
-import { CommonModule } from "@angular/common";
+
 import type { operations } from "../../../types/api";
 import {
 	type HttpEndpoint,
@@ -32,7 +32,7 @@ type DiscoverUsersData = DiscoverUsersResponse["data"];
 
 @Component({
 	selector: "app-tinder-card",
-	imports: [CdkDrag, CardModule, ButtonModule, Card, CommonModule],
+	imports: [CdkDrag, CardModule, ButtonModule, Card],
 	animations: [
 		trigger('slideFromRight', [
 			transition(':enter', [
