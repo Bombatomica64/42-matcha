@@ -85,7 +85,7 @@ import { type BrowseCriteria, DEFAULT_ORDER, EMPTY_CRITERIA, parseTags, rangePro
 						<div class="field wide">
 							<span class="label">Location</span>
 							<span class="hint">Click the map to choose the centre of the search.</span>
-							<app-map [point]="point()" [radiusKm]="filters.radius().value()" height="16rem" (pointChange)="setPoint($event)" />
+							<app-map data-testid="search-location-map" [point]="point()" [radiusKm]="filters.radius().value()" height="16rem" (pointChange)="setPoint($event)" />
 							<div class="pair">
 								<label for="radius">Radius (km)</label>
 								<input id="radius" type="number" inputmode="numeric" placeholder="50" [formField]="filters.radius" />

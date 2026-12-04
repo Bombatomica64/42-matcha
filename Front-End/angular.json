@@ -27,7 +27,11 @@
                 "glob": "**/*",
                 "input": "public"
               },
-              { "glob": "*.png", "input": "node_modules/leaflet/dist/images", "output": "leaflet" }
+              {
+                "glob": "*.png",
+                "input": "node_modules/leaflet/dist/images",
+                "output": "leaflet"
+              }
             ],
             "styles": [
               "node_modules/@fontsource/zen-kaku-gothic-new/latin-400.css",
@@ -89,6 +93,20 @@
                   "with": "src/environments/environment.debug.ts"
                 }
               ]
+            },
+            "e2e": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true,
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.e2e.ts"
+                }
+              ],
+              "define": {
+                "MATCHA_API_URL": "\"http://localhost:3100\""
+              }
             }
           },
           "defaultConfiguration": "production"
@@ -104,6 +122,9 @@
             },
             "debug": {
               "buildTarget": "Front-End:build:debug"
+            },
+            "e2e": {
+              "buildTarget": "Front-End:build:e2e"
             }
           },
           "defaultConfiguration": "development",
