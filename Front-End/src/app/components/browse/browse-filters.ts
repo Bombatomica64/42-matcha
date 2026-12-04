@@ -35,7 +35,7 @@ import { type BrowseCriteria, DEFAULT_ORDER, EMPTY_CRITERIA, parseTags, rangePro
 				</div>
 			</div>
 
-			<details [open]="withLocation()">
+			<details [open]="withLocation() || expanded()">
 				<summary><app-icon name="filter" [size]="16" /> {{ withLocation() ? "Criteria" : "Filters" }}</summary>
 				<div class="grid">
 					<fieldset>
@@ -183,6 +183,11 @@ import { type BrowseCriteria, DEFAULT_ORDER, EMPTY_CRITERIA, parseTags, rangePro
 })
 export class BrowseFilters {
 	readonly withLocation = input(false);
+	/** "Apply filters" went through (valid criteria); a sort change does not emit it. */
+	readonly confirmed = output<void>();
+	private sortChanging = false;
+	/** Show the filters unfolded, e.g. inside a sheet that exists only to hold them. */
+	readonly expanded = input(false);
 	readonly applied = output<BrowseCriteria>();
 
 	protected readonly sorts = SORTS;
@@ -232,6 +237,7 @@ export class BrowseFilters {
 					const criteria = f().value();
 					this.tagList.set(parseTags(criteria.tags));
 					this.applied.emit(criteria);
+					if (!this.sortChanging) this.confirmed.emit();
 					return undefined;
 				},
 			},
@@ -244,8 +250,14 @@ export class BrowseFilters {
 		this.applyNow();
 	}
 
-	protected applyNow(): void {
-		void submit(this.filters);
+	/** Sorting applies as soon as it changes, without counting as the "Apply filters" press. */
+	protected async applyNow(): Promise<void> {
+		this.sortChanging = true;
+		try {
+			await submit(this.filters);
+		} finally {
+			this.sortChanging = false;
+		}
 	}
 
 	protected setPoint(point: GeoPoint | null): void {

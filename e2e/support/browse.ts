@@ -1,5 +1,5 @@
 /** Reads what Discover and Search received, to check order and filters against the cards. */
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import type { Paginated, PublicUserSummary } from "./api.ts";
 import { expect, visit } from "./fixtures.ts";
 
@@ -29,13 +29,29 @@ export async function browseResponse(
 	};
 }
 
+/** Opens Discover's "Sort and filter" sheet, where sorting, filters and swipe/grid live. */
+export async function openTuning(page: Page): Promise<Locator> {
+	await page.getByRole("button", { name: /^Sort and filter/ }).click();
+	const sheet = page.getByRole("dialog", { name: "Sort and filter" });
+	await expect(sheet).toBeVisible();
+	return sheet;
+}
+
+export async function closeTuning(page: Page): Promise<void> {
+	const sheet = page.getByRole("dialog", { name: "Sort and filter" });
+	await sheet.getByRole("button", { name: "Close" }).click();
+	await expect(sheet).toBeHidden();
+}
+
 /** Opens Discover (a swipe deck by default), switches to the grid and returns what it loaded. */
 export async function discoverGrid(page: Page): Promise<BrowseResult> {
 	// Let the deck's own first load land, or it could be taken for the grid's.
 	await browseResponse(page, "discover", () => visit(page, "/discover"));
-	const grid = page.getByRole("button", { name: "Grid" });
+	const sheet = await openTuning(page);
+	const grid = sheet.getByRole("button", { name: "Grid" });
 	const result = await browseResponse(page, "discover", () => grid.click());
 	await expect(grid).toHaveAttribute("aria-pressed", "true");
+	await closeTuning(page);
 	return result;
 }
 
