@@ -44,6 +44,18 @@ const ICONS = {
 	back: ["M19 12H5", "M12 19l-7-7 7-7"],
 	filter: ["M4 21v-7", "M4 10V3", "M12 21v-9", "M12 8V3", "M20 21v-5", "M20 12V3", "M1 14h6", "M9 8h6", "M17 16h6"],
 	gps: [circle(12, 12, 10), "M22 12h-4", "M6 12H2", "M12 6V2", "M12 22v-4"],
+	sun: [
+		circle(12, 12, 5),
+		"M12 1v2",
+		"M12 21v2",
+		"M4.22 4.22l1.42 1.42",
+		"M18.36 18.36l1.42 1.42",
+		"M1 12h2",
+		"M21 12h2",
+		"M4.22 19.78l1.42-1.42",
+		"M18.36 5.64l1.42-1.42",
+	],
+	moon: ["M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type IconName = keyof typeof ICONS;

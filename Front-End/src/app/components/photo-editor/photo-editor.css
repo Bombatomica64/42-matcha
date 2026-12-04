@@ -1,11 +1,12 @@
 :host {
-	--pe-primary: var(--color-accent, #e0457b);
-	--pe-fg: var(--color-text, currentColor);
-	--pe-muted: var(--color-text-muted, color-mix(in srgb, currentColor 60%, transparent));
-	--pe-surface: var(--color-surface, color-mix(in srgb, currentColor 5%, transparent));
-	--pe-border: var(--color-border, color-mix(in srgb, currentColor 20%, transparent));
-	--pe-danger: var(--color-danger, #d93848);
-	--pe-radius: var(--radius-md, 0.75rem);
+	--pe-primary: var(--color-accent);
+	--pe-on-primary: var(--color-on-accent);
+	--pe-fg: var(--color-text);
+	--pe-muted: var(--color-text-muted);
+	--pe-surface: var(--color-surface);
+	--pe-border: var(--color-border);
+	--pe-danger: var(--color-danger);
+	--pe-radius: var(--radius-md);
 	display: block;
 	color: var(--pe-fg);
 }
@@ -70,6 +71,7 @@
 }
 .pe__badge {
 	background: var(--pe-primary);
+	color: var(--pe-on-primary);
 }
 .pe__tile-action {
 	border: 0;
@@ -234,7 +236,7 @@
 .pe__chip[aria-pressed="true"] {
 	background: var(--pe-primary);
 	border-color: var(--pe-primary);
-	color: #fff;
+	color: var(--pe-on-primary);
 }
 .pe__range {
 	display: grid;
@@ -274,7 +276,7 @@
 }
 .pe__btn--primary {
 	background: var(--pe-primary);
-	color: #fff;
+	color: var(--pe-on-primary);
 }
 .pe__btn:disabled {
 	opacity: 0.6;

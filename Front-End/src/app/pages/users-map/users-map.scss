@@ -1,13 +1,17 @@
 // Unencapsulated on purpose: markers and popups are DOM that Leaflet creates, which Angular's
 // emulated encapsulation cannot reach. Every rule is scoped under the host element instead.
 app-users-map {
-  --map-accent: var(--color-accent, #e0457b);
-  --map-surface: var(--color-surface, #ffffff);
-  --map-text: var(--color-text, #1f1f24);
-  --map-muted: var(--color-text-muted, #6b6b76);
-  --map-online: var(--color-success, #22a06b);
-  --map-radius: var(--radius-md, 12px);
-  --map-shadow: var(--shadow-md, 0 6px 20px rgb(0 0 0 / 0.18));
+  --map-accent: var(--color-accent);
+  --map-on-accent: var(--color-on-accent);
+  --map-love: var(--color-love);
+  --map-surface: var(--color-surface);
+  --map-surface-2: var(--color-surface-2);
+  --map-border: var(--color-border);
+  --map-text: var(--color-text);
+  --map-muted: var(--color-text-muted);
+  --map-online: var(--color-online);
+  --map-radius: var(--radius-md);
+  --map-shadow: var(--shadow-md);
 
   display: block;
   block-size: var(--app-content-height, 100dvh);
@@ -23,7 +27,7 @@ app-users-map {
     position: absolute;
     inset: 0;
     z-index: 0;
-    background: #dfe7ec;
+    background: var(--map-surface-2);
   }
 
   .users-map__panel {
@@ -37,6 +41,7 @@ app-users-map {
     justify-content: space-between;
     gap: 8px 16px;
     padding: 10px 14px;
+    border: 1px solid var(--map-border);
     border-radius: var(--map-radius);
     background: color-mix(in srgb, var(--map-surface) 92%, transparent);
     backdrop-filter: blur(8px);
@@ -86,7 +91,7 @@ app-users-map {
     border: 0;
     border-radius: 999px;
     background: var(--map-accent);
-    color: #fff;
+    color: var(--map-on-accent);
     font: inherit;
     font-weight: 700;
     cursor: pointer;
@@ -124,7 +129,7 @@ app-users-map {
     border-radius: 50%;
     background: var(--map-accent);
     box-shadow: 0 2px 8px rgb(0 0 0 / 0.3);
-    color: #fff;
+    color: var(--map-on-accent);
     font-weight: 700;
     font-size: 1.1rem;
     box-sizing: border-box;
@@ -146,11 +151,11 @@ app-users-map {
     inline-size: 100%;
     block-size: 100%;
     border-radius: 50%;
-    background: color-mix(in srgb, var(--map-accent) 88%, transparent);
+    background: color-mix(in srgb, var(--map-accent) 92%, transparent);
     box-shadow:
       0 0 0 6px color-mix(in srgb, var(--map-accent) 30%, transparent),
       0 2px 8px rgb(0 0 0 / 0.25);
-    color: #fff;
+    color: var(--map-on-accent);
     font-weight: 700;
     cursor: zoom-in;
   }
@@ -159,21 +164,28 @@ app-users-map {
     display: block;
     inline-size: 22px;
     block-size: 22px;
-    border: 3px solid #fff;
+    border: 3px solid var(--map-surface);
     border-radius: 50%;
-    background: #2f7bf6;
-    box-shadow: 0 0 0 0 rgb(47 123 246 / 0.5);
+    background: var(--map-love);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--map-love) 50%, transparent);
     box-sizing: border-box;
     animation: users-map-pulse 2s ease-out infinite;
   }
 
   .map-accuracy {
-    fill: #2f7bf6;
+    fill: var(--map-love);
     fill-opacity: 0.12;
-    stroke: #2f7bf6;
+    stroke: var(--map-love);
+  }
+
+  .leaflet-popup-content-wrapper,
+  .leaflet-popup-tip {
+    background: var(--map-surface);
+    color: var(--map-text);
   }
 
   .leaflet-popup-content-wrapper {
+    border: 1px solid var(--map-border);
     border-radius: var(--map-radius);
   }
 
@@ -201,7 +213,8 @@ app-users-map {
   }
 
   .map-popup__name {
-    font-size: 1rem;
+    font-family: var(--font-display);
+    font-size: 1.05rem;
   }
 
   .map-popup__meta {
@@ -232,9 +245,9 @@ app-users-map {
 
 @keyframes users-map-pulse {
   0% {
-    box-shadow: 0 0 0 0 rgb(47 123 246 / 0.5);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-love) 50%, transparent);
   }
   100% {
-    box-shadow: 0 0 0 14px rgb(47 123 246 / 0);
+    box-shadow: 0 0 0 14px transparent;
   }
 }
