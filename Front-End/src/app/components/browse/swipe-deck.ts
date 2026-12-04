@@ -3,6 +3,7 @@ import {
 	ChangeDetectionStrategy,
 	Component,
 	computed,
+	DestroyRef,
 	effect,
 	type ElementRef,
 	inject,
@@ -14,7 +15,9 @@ import { Router, RouterLink } from "@angular/router";
 import type { PublicUser } from "../../../types/matcha";
 import { Api, apiErrorCode, apiErrorMessage, apiStatus } from "../../services/api";
 import { ChatService } from "../../services/chat";
+import { ProfileService } from "../../services/profile";
 import { UsersService } from "../../services/users";
+import { ENSO_PATH } from "../ui/brand";
 import { Icon } from "../ui/icon";
 import type { SwipeQueue } from "./swipe-queue";
 
@@ -104,13 +107,16 @@ const FLY_MS = 320;
 			@if (!stack().length && !flying()) {
 				<div class="state">
 					@if (queue().loading()) {
-						<p class="muted" role="status">Finding people for you…</p>
+						<p class="muted" role="status">Looking for people nearby…</p>
 					} @else if (queue().error(); as error) {
 						<p class="alert error" role="alert">{{ error }}</p>
 						<button type="button" class="btn" (click)="queue().refill()">Try again</button>
 					} @else {
-						<p>You've seen everyone who matches these filters.</p>
-						<p class="muted">Widen the filters, or come back later for new people.</p>
+						<svg class="state-enso" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+							<path [attr.d]="enso" />
+						</svg>
+						<p class="state-title">You've seen everyone who matches these filters.</p>
+						<p class="muted state-detail">Loosen a filter to widen the circle, or check back later when new people join.</p>
 					}
 				</div>
 			}
@@ -131,6 +137,7 @@ const FLY_MS = 320;
 				<button
 					type="button"
 					class="btn love round"
+					[class.pulsing]="likePulse()"
 					[attr.aria-label]="'Like ' + user.first_name"
 					title="Like (right arrow)"
 					(click)="decide('like')"
@@ -148,10 +155,66 @@ const FLY_MS = 320;
 		}
 		<p class="visually-hidden" role="status" aria-live="polite">{{ announcement() }}</p>
 
-		<dialog #matchDialog aria-labelledby="match-title" (close)="match.set(null)">
+		<dialog #matchDialog class="match-dialog" aria-labelledby="match-title" (close)="match.set(null)">
 			@if (match(); as m) {
+				<div class="match-emblem" aria-hidden="true">
+					<div class="portrait self">
+						<svg class="ring" viewBox="0 0 100 100" focusable="false">
+							<defs>
+								<mask id="match-brush-self" maskUnits="userSpaceOnUse">
+									<circle
+										class="brush"
+										cx="50"
+										cy="50"
+										r="37"
+										pathLength="1"
+										transform="rotate(-72 50 50) scale(1 -1) translate(0 -100)"
+									/>
+								</mask>
+							</defs>
+							<path [attr.d]="enso" mask="url(#match-brush-self)" />
+						</svg>
+						@if (myPhoto(); as src) {
+							<img [src]="src" alt="" />
+						} @else {
+							<span class="portrait-fallback"><app-icon name="user" [size]="28" /></span>
+						}
+					</div>
+					<div class="portrait other">
+						<svg class="ring" viewBox="0 0 100 100" focusable="false">
+							<defs>
+								<mask id="match-brush-other" maskUnits="userSpaceOnUse">
+									<circle
+										class="brush"
+										cx="50"
+										cy="50"
+										r="37"
+										pathLength="1"
+										transform="rotate(-72 50 50) scale(1 -1) translate(0 -100)"
+									/>
+								</mask>
+							</defs>
+							<path [attr.d]="enso" mask="url(#match-brush-other)" />
+						</svg>
+						@if (photo(m); as src) {
+							<img [src]="src" alt="" />
+						} @else {
+							<span class="portrait-fallback"><app-icon name="user" [size]="28" /></span>
+						}
+					</div>
+					<span class="match-heart">
+						<app-icon name="heart" [size]="18" [filled]="true" />
+					</span>
+				</div>
 				<h2 id="match-title">It's a match</h2>
-				<p>You and {{ m.first_name }} like each other. You can chat now.</p>
+				<p class="match-lead">You and {{ m.first_name }} both liked each other.</p>
+				<p class="muted match-note">
+					@if (m.common_tags) {
+						You share {{ m.common_tags }} {{ m.common_tags === 1 ? "interest" : "interests" }} — a natural place to start.
+					} @else {
+						Say hello while the moment is fresh.
+					}
+				</p>
 				<div class="dialog-actions">
 					<button type="button" class="btn" (click)="matchDialog.close()">Keep swiping</button>
 					<button type="button" class="btn love" (click)="openChat(m)">
@@ -376,6 +439,22 @@ const FLY_MS = 320;
 			border-radius: var(--radius-sm);
 			text-align: center;
 		}
+		.state-enso {
+			inline-size: 3.5rem;
+			block-size: 3.5rem;
+			margin-block-end: var(--space-1);
+			fill: color-mix(in srgb, var(--color-accent) 42%, transparent);
+		}
+		.state-title {
+			font-family: var(--font-display);
+			font-weight: 500;
+			font-size: var(--font-size-lg);
+			text-wrap: balance;
+		}
+		.state-detail {
+			max-inline-size: 36ch;
+			font-size: var(--font-size-sm);
+		}
 		.controls {
 			display: flex;
 			align-items: center;
@@ -391,19 +470,160 @@ const FLY_MS = 320;
 			&.pass {
 				color: var(--color-text-muted);
 			}
+			&.pulsing app-icon {
+				animation: heart-beat 360ms cubic-bezier(0.22, 1, 0.36, 1);
+			}
+		}
+		@keyframes heart-beat {
+			0% {
+				scale: 1;
+			}
+			35% {
+				scale: 1.32;
+			}
+			70% {
+				scale: 0.92;
+			}
+			100% {
+				scale: 1;
+			}
 		}
 		.undo {
 			margin-block-start: calc(-1 * var(--space-2));
 		}
+		.match-dialog {
+			text-align: center;
+			padding: var(--space-6) var(--space-5);
+
+			&[open] {
+				animation: match-settle 280ms cubic-bezier(0.22, 1, 0.36, 1);
+			}
+		}
+		@keyframes match-settle {
+			from {
+				opacity: 0;
+				transform: translateY(0.75rem) scale(0.97);
+			}
+		}
+		.match-emblem {
+			position: relative;
+			display: flex;
+			justify-content: center;
+			align-items: center;
+			margin-block-end: var(--space-4);
+		}
+		.portrait {
+			position: relative;
+			inline-size: 6rem;
+			block-size: 6rem;
+			display: grid;
+			place-items: center;
+
+			&.self {
+				margin-inline-end: -0.65rem;
+				animation: meet-left 500ms cubic-bezier(0.22, 1, 0.36, 1) both;
+			}
+			&.other {
+				margin-inline-start: -0.65rem;
+				animation: meet-right 500ms cubic-bezier(0.22, 1, 0.36, 1) both;
+			}
+			img,
+			.portrait-fallback {
+				inline-size: 4.5rem;
+				block-size: 4.5rem;
+				border-radius: 50%;
+				object-fit: cover;
+				border: 3px solid var(--color-surface);
+				background: var(--color-surface-2);
+				position: relative;
+				z-index: 1;
+			}
+			.portrait-fallback {
+				display: grid;
+				place-items: center;
+				color: var(--color-text-muted);
+			}
+		}
+		.ring {
+			position: absolute;
+			inset: 0;
+			inline-size: 100%;
+			block-size: 100%;
+			fill: var(--color-accent);
+
+			.other & {
+				fill: var(--color-love);
+			}
+			.brush {
+				fill: none;
+				stroke: #fff;
+				stroke-width: 28;
+				stroke-dasharray: 1 1;
+				stroke-dashoffset: 1;
+				animation: match-brush 850ms cubic-bezier(0.55, 0.1, 0.35, 1) 120ms forwards;
+			}
+		}
+		.match-heart {
+			position: absolute;
+			z-index: 2;
+			display: grid;
+			place-items: center;
+			inline-size: 2.25rem;
+			block-size: 2.25rem;
+			border-radius: 50%;
+			background: var(--color-love);
+			color: var(--color-on-love);
+			border: 3px solid var(--color-surface);
+			animation: heart-bloom 420ms cubic-bezier(0.22, 1, 0.36, 1) 240ms both;
+		}
+		@keyframes meet-left {
+			from {
+				transform: translateX(-1.25rem);
+				opacity: 0;
+			}
+		}
+		@keyframes meet-right {
+			from {
+				transform: translateX(1.25rem);
+				opacity: 0;
+			}
+		}
+		@keyframes match-brush {
+			to {
+				stroke-dashoffset: 0;
+			}
+		}
+		@keyframes heart-bloom {
+			0% {
+				scale: 0.4;
+				opacity: 0;
+			}
+			65% {
+				scale: 1.15;
+				opacity: 1;
+			}
+			100% {
+				scale: 1;
+				opacity: 1;
+			}
+		}
+		.match-lead {
+			margin-block-start: var(--space-2);
+		}
+		.match-note {
+			max-inline-size: 32ch;
+			margin: var(--space-1) auto 0;
+			font-size: var(--font-size-sm);
+		}
 		.dialog-actions {
 			display: flex;
 			flex-wrap: wrap;
-			justify-content: flex-end;
+			justify-content: center;
 			gap: var(--space-2);
-			margin-block-start: var(--space-4);
+			margin-block-start: var(--space-5);
 		}
 		dialog h2 {
-			margin-block-end: var(--space-2);
+			font-size: var(--font-size-xl);
 		}
 		@media (width >= 48rem) {
 			.deck,
@@ -441,6 +661,17 @@ const FLY_MS = 320;
 			.swipe-card.flying {
 				display: none;
 			}
+			.round.pulsing app-icon,
+			.match-dialog[open],
+			.portrait.self,
+			.portrait.other,
+			.match-heart {
+				animation: none;
+			}
+			.ring .brush {
+				animation: none;
+				stroke-dashoffset: 0;
+			}
 		}
 	`,
 })
@@ -450,7 +681,14 @@ export class SwipeDeck {
 	private readonly api = inject(Api);
 	private readonly users = inject(UsersService);
 	private readonly chat = inject(ChatService);
+	private readonly profile = inject(ProfileService);
 	private readonly router = inject(Router);
+	private readonly destroyRef = inject(DestroyRef);
+
+	protected readonly enso = ENSO_PATH;
+	protected readonly myPhoto = computed(() => this.api.mediaUrl(this.profile.profile()?.main_photo_url));
+	protected readonly likePulse = signal(false);
+	private pulseTimer: ReturnType<typeof setTimeout> | undefined;
 
 	protected readonly drag = signal<Drag | null>(null);
 	protected readonly flying = signal<Flying | null>(null);
@@ -478,6 +716,10 @@ export class SwipeDeck {
 		effect(() => {
 			const dialog = this.matchDialog().nativeElement;
 			if (this.match() && !dialog.open) dialog.showModal();
+		});
+		this.destroyRef.onDestroy(() => {
+			clearTimeout(this.flyTimer);
+			clearTimeout(this.pulseTimer);
 		});
 	}
 
@@ -533,6 +775,12 @@ export class SwipeDeck {
 		this.flyTimer = setTimeout(() => this.flying.set(null), FLY_MS);
 		this.actionError.set(null);
 		this.needsPhoto.set(false);
+
+		if (decision === "like") {
+			clearTimeout(this.pulseTimer);
+			this.likePulse.set(true);
+			this.pulseTimer = setTimeout(() => this.likePulse.set(false), 380);
+		}
 
 		try {
 			if (decision === "like") {

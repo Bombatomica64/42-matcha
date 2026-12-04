@@ -3,6 +3,7 @@ import {
 	ChangeDetectionStrategy,
 	Component,
 	computed,
+	DestroyRef,
 	type ElementRef,
 	effect,
 	inject,
@@ -15,6 +16,7 @@ import { form, FormField, FormRoot, maxLength } from "@angular/forms/signals";
 import { Router, RouterLink } from "@angular/router";
 import { GENDERS, ORIENTATIONS, type UserWithRelation } from "../../../types/matcha";
 import { FieldErrors } from "../../components/forms/field-errors";
+import { ENSO_PATH } from "../../components/ui/brand";
 import { Icon } from "../../components/ui/icon";
 import { Api, apiErrorCode, apiErrorMessage, apiStatus } from "../../services/api";
 import { ChatService } from "../../services/chat";
@@ -36,9 +38,12 @@ type Action = "like" | "block" | "report" | "chat";
 			@if (loading()) {
 				<p class="muted empty" role="status">Loading…</p>
 			} @else if (loadError(); as error) {
-				<div class="card empty">
+				<div class="card empty missing-profile">
+					<svg class="missing-enso" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+						<path [attr.d]="enso" />
+					</svg>
 					<p class="alert error" role="alert">{{ error }}</p>
-					<p><a routerLink="/discover">Back to Discover</a></p>
+					<p><a class="btn small" routerLink="/discover">Back to Discover</a></p>
 				</div>
 			} @else if (user(); as u) {
 				<header class="summary card">
@@ -64,7 +69,9 @@ type Action = "like" | "block" | "report" | "chat";
 					</div>
 					<p class="chips">
 						@if (u.relation.connected) {
-							<span class="chip love"><app-icon name="heart" [size]="14" [filled]="true" /> Connected</span>
+							<span class="chip love" [class.just-connected]="matchBloom()">
+								<app-icon name="heart" [size]="14" [filled]="true" /> Connected
+							</span>
 						} @else if (u.relation.likes_me) {
 							<span class="chip love"><app-icon name="heart" [size]="14" /> Likes you</span>
 						}
@@ -80,7 +87,13 @@ type Action = "like" | "block" | "report" | "chat";
 					</p>
 					<div class="actions">
 						@if (u.relation.liked_by_me) {
-							<button type="button" class="btn" [disabled]="busy() !== null" (click)="toggleLike()">
+							<button
+								type="button"
+								class="btn"
+								[class.like-bloom]="likeBloom()"
+								[disabled]="busy() !== null"
+								(click)="toggleLike()"
+							>
 								<app-icon name="heart" [size]="18" [filled]="true" /> Unlike
 							</button>
 						} @else {
@@ -294,6 +307,54 @@ type Action = "like" | "block" | "report" | "chat";
 			justify-content: flex-end;
 			gap: var(--space-2);
 		}
+		.missing-profile {
+			display: grid;
+			justify-items: center;
+			gap: var(--space-4);
+		}
+		.missing-enso {
+			inline-size: 3.5rem;
+			block-size: 3.5rem;
+			fill: color-mix(in srgb, var(--color-accent) 42%, transparent);
+		}
+		.like-bloom app-icon {
+			color: var(--color-love);
+			animation: profile-heart 380ms cubic-bezier(0.22, 1, 0.36, 1);
+		}
+		.just-connected {
+			animation: connected-bloom 520ms cubic-bezier(0.22, 1, 0.36, 1);
+		}
+		@keyframes profile-heart {
+			0% {
+				scale: 1;
+			}
+			40% {
+				scale: 1.35;
+			}
+			100% {
+				scale: 1;
+			}
+		}
+		@keyframes connected-bloom {
+			0% {
+				scale: 0.9;
+				box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-love) 45%, transparent);
+			}
+			60% {
+				scale: 1.05;
+				box-shadow: 0 0 0 10px transparent;
+			}
+			100% {
+				scale: 1;
+				box-shadow: 0 0 0 0 transparent;
+			}
+		}
+		@media (prefers-reduced-motion: reduce) {
+			.like-bloom app-icon,
+			.just-connected {
+				animation: none;
+			}
+		}
 	`,
 })
 export class UserProfile {
@@ -306,14 +367,19 @@ export class UserProfile {
 	private readonly toast = inject(ToastService);
 	private readonly tokens = inject(TokenStore);
 	private readonly router = inject(Router);
+	private readonly destroyRef = inject(DestroyRef);
 
+	protected readonly enso = ENSO_PATH;
 	protected readonly user = signal<UserWithRelation | null>(null);
 	protected readonly loading = signal(true);
 	protected readonly loadError = signal<string | null>(null);
 	protected readonly busy = signal<Action | null>(null);
 	protected readonly actionError = signal<string | null>(null);
 	protected readonly needsPhoto = signal(false);
+	protected readonly likeBloom = signal(false);
+	protected readonly matchBloom = signal(false);
 	protected readonly reasonMax = REPORT_REASON_MAX;
+	private bloomTimer: ReturnType<typeof setTimeout> | undefined;
 
 	private readonly reportDialog = viewChild.required<ElementRef<HTMLDialogElement>>("reportDialog");
 
@@ -361,6 +427,7 @@ export class UserProfile {
 			const id = this.id();
 			untracked(() => void this.load(id));
 		});
+		this.destroyRef.onDestroy(() => clearTimeout(this.bloomTimer));
 	}
 
 	private async load(id: string): Promise<void> {
@@ -379,7 +446,11 @@ export class UserProfile {
 		} catch (err) {
 			if (id !== this.id()) return;
 			this.user.set(null);
-			this.loadError.set(apiStatus(err) === 404 ? "This profile does not exist or is not available." : apiErrorMessage(err));
+			this.loadError.set(
+				apiStatus(err) === 404
+					? "This profile isn't available right now. It may have been removed, or the link might be out of date."
+					: apiErrorMessage(err),
+			);
 		} finally {
 			if (id === this.id()) this.loading.set(false);
 		}
@@ -407,8 +478,18 @@ export class UserProfile {
 
 	protected toggleLike(): Promise<void> {
 		return this.run("like", async (u) => {
-			const res = u.relation.liked_by_me ? await this.users.unlike(u.id) : await this.users.like(u.id);
+			const wasLiked = u.relation.liked_by_me;
+			const res = wasLiked ? await this.users.unlike(u.id) : await this.users.like(u.id);
 			this.patchRelation({ liked_by_me: res.liked, connected: res.connected });
+			if (res.liked && !wasLiked) {
+				clearTimeout(this.bloomTimer);
+				this.likeBloom.set(true);
+				this.matchBloom.set(res.connected && !u.relation.connected);
+				this.bloomTimer = setTimeout(() => {
+					this.likeBloom.set(false);
+					this.matchBloom.set(false);
+				}, 560);
+			}
 			if (res.connected && !u.relation.connected) {
 				this.toast.success(`It's a match! You can now chat with ${u.first_name}.`);
 			}

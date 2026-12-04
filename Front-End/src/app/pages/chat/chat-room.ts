@@ -20,6 +20,7 @@ import { CallButtons } from "../../components/call-buttons/call-buttons";
 import { ChatMessage } from "../../components/chat-message/chat-message";
 import { DateProposalButton } from "../../components/date-proposal-button/date-proposal-button";
 import { FieldErrors } from "../../components/forms/field-errors";
+import { ENSO_PATH } from "../../components/ui/brand";
 import { Icon } from "../../components/ui/icon";
 import { Api, apiErrorMessage } from "../../services/api";
 import { type ChatSocketError, ChatService, MESSAGE_MAX } from "../../services/chat";
@@ -57,10 +58,28 @@ import { TokenStore } from "../../services/token-store";
 				</button>
 			}
 			@for (m of messages(); track m.id) {
-				<app-chat-message [message]="m" [own]="m.sender_id === me()" />
+				<app-chat-message
+					[message]="m"
+					[own]="m.sender_id === me()"
+					[fresh]="freshIds().has(m.id)"
+					[first]="messages().length === 1 && freshIds().has(m.id)"
+				/>
 			} @empty {
 				@if (!loading()) {
-					<p class="empty">No messages yet. Say hello!</p>
+					<div class="room-empty">
+						<svg class="pair-mark" viewBox="0 0 144 100" aria-hidden="true" focusable="false">
+							<path class="ring-accent" [attr.d]="enso" />
+							<g transform="translate(46 4) scale(0.92)">
+								<path class="ring-love" [attr.d]="enso" />
+							</g>
+						</svg>
+						<p class="room-empty-title">No messages yet. Say hello!</p>
+						@if (other(); as o) {
+							<p class="muted room-empty-detail">
+								Break the ice with {{ o.first_name }} — or propose a date once you've chatted.
+							</p>
+						}
+					</div>
 				}
 			}
 		</div>
@@ -127,6 +146,36 @@ import { TokenStore } from "../../services/token-store";
 		.older {
 			align-self: center;
 		}
+		.room-empty {
+			margin: auto;
+			display: grid;
+			justify-items: center;
+			gap: var(--space-2);
+			padding: var(--space-6) var(--space-4);
+			text-align: center;
+		}
+		.pair-mark {
+			block-size: 3rem;
+			inline-size: auto;
+			margin-block-end: var(--space-1);
+
+			.ring-accent {
+				fill: color-mix(in srgb, var(--color-accent) 42%, transparent);
+			}
+			.ring-love {
+				fill: color-mix(in srgb, var(--color-love) 38%, transparent);
+			}
+		}
+		.room-empty-title {
+			font-family: var(--font-display);
+			font-weight: 500;
+			font-size: var(--font-size-lg);
+			color: var(--color-text);
+		}
+		.room-empty-detail {
+			max-inline-size: 34ch;
+			font-size: var(--font-size-sm);
+		}
 		.alert {
 			margin: 0 var(--space-3) var(--space-2);
 		}
@@ -173,7 +222,9 @@ export class ChatRoom implements OnDestroy {
 
 	private readonly scroller = viewChild.required<ElementRef<HTMLElement>>("scroller");
 
+	protected readonly enso = ENSO_PATH;
 	protected readonly messages = signal<Message[]>([]);
+	protected readonly freshIds = signal<ReadonlySet<string>>(new Set());
 	protected readonly loading = signal(false);
 	protected readonly hasOlder = signal(false);
 	protected readonly error = signal<string | null>(null);
@@ -209,6 +260,7 @@ export class ChatRoom implements OnDestroy {
 	private readonly onMessage = (m: Message): void => {
 		if (m.chat_room_id !== this.id()) return;
 		if (this.messages().some((x) => x.id === m.id)) return;
+		this.freshIds.update((set) => new Set([...set, m.id]));
 		this.messages.update((list) => [...list, m]);
 		this.scrollToBottom();
 	};
@@ -248,6 +300,7 @@ export class ChatRoom implements OnDestroy {
 
 	private async open(id: string): Promise<void> {
 		this.messages.set([]);
+		this.freshIds.set(new Set());
 		this.error.set(null);
 		this.page = 1;
 		this.chat.join(id);
@@ -274,7 +327,7 @@ export class ChatRoom implements OnDestroy {
 			this.page = page;
 			this.hasOlder.set(res.meta.has_next);
 		} catch (err) {
-			this.error.set(apiErrorMessage(err, "Messages could not be loaded."));
+			this.error.set(apiErrorMessage(err, "Messages couldn't be loaded right now. Refresh or reopen this chat to try again."));
 		} finally {
 			this.loading.set(false);
 		}

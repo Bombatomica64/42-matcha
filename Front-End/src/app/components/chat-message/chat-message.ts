@@ -8,7 +8,11 @@ import { Api } from "../../services/api";
 	selector: "app-chat-message",
 	imports: [DatePipe],
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	host: { "[class.own]": "own()" },
+	host: {
+		"[class.own]": "own()",
+		"[class.fresh]": "fresh()",
+		"[class.first]": "first()",
+	},
 	template: `
 		<div class="bubble">
 			@switch (message().message_type) {
@@ -63,11 +67,41 @@ import { Api } from "../../services/api";
 		video {
 			border-radius: var(--radius-md);
 		}
+		:host(.fresh) .bubble {
+			animation: bubble-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+		}
+		:host(.first) .bubble {
+			animation:
+				bubble-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both,
+				first-glow 760ms ease-out both;
+		}
+		@keyframes bubble-in {
+			from {
+				opacity: 0;
+				transform: translateY(0.5rem) scale(0.985);
+			}
+		}
+		@keyframes first-glow {
+			0% {
+				box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-love) 40%, transparent);
+			}
+			100% {
+				box-shadow: 0 0 0 12px transparent;
+			}
+		}
+		@media (prefers-reduced-motion: reduce) {
+			:host(.fresh) .bubble,
+			:host(.first) .bubble {
+				animation: none;
+			}
+		}
 	`,
 })
 export class ChatMessage {
 	private readonly api = inject(Api);
 	readonly message = input.required<Message>();
 	readonly own = input(false);
+	readonly fresh = input(false);
+	readonly first = input(false);
 	protected readonly media = computed(() => this.api.mediaUrl(this.message().media_file_path) ?? "");
 }
