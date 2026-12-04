@@ -108,7 +108,7 @@ app.use(passport.initialize());
 // Rate limiters
 const globalLimiter = rateLimit({
 	windowMs: 15 * 60 * 1000, // 15 minutes
-	limit: 300, // max requests per IP per window
+	limit: env.RATE_LIMIT_MAX, // max requests per IP per window (default 300)
 	standardHeaders: true, // add RateLimit headers
 	legacyHeaders: false,
 	validate: true,
@@ -122,7 +122,7 @@ const globalLimiter = rateLimit({
 
 const authLimiter = rateLimit({
 	windowMs: 15 * 60 * 1000,
-	limit: 20, // stricter limit for auth endpoints
+	limit: env.AUTH_RATE_LIMIT_MAX, // stricter limit for auth endpoints (default 20)
 	standardHeaders: true,
 	legacyHeaders: false,
 	validate: true,

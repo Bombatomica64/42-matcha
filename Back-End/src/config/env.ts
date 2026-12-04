@@ -35,6 +35,11 @@ export const env = {
 	CORS_ORIGIN: process.env.CORS_ORIGIN || "http://localhost:4200",
 	API_URL: process.env.API_URL || "http://localhost:3000",
 
+	// Requests per IP per 15 minutes: everything, and the /auth routes. The e2e suite raises them
+	// because all its browsers share one address.
+	RATE_LIMIT_MAX: Number(process.env.RATE_LIMIT_MAX) || 300,
+	AUTH_RATE_LIMIT_MAX: Number(process.env.AUTH_RATE_LIMIT_MAX) || 20,
+
 	BCRYPT_SALT_ROUNDS: Number(process.env.BCRYPT_SALT_ROUNDS) || 12,
 
 	// Approximate location from the login IP (users who never set one). Private and loopback
